@@ -74,6 +74,14 @@ def test_operativo_vede_solo_il_suo_team(client, scenario):
     assert "alfa@latraccia.it" in caselle and "beta@latraccia.it" not in caselle
 
 
+def test_amministratore_assegna_le_caselle_ai_team(client, scenario):
+    _login(client, "admin@latraccia.it")
+    pagina = client.get("/caselle")
+    assert pagina.status_code == 200
+    assert "alfa@latraccia.it" in pagina.text and "beta@latraccia.it" in pagina.text
+    assert 'name="team_id"' in pagina.text and "Personale (nessun team)" in pagina.text
+
+
 def test_direzione_vede_tutto_ma_non_configura(client, scenario):
     _login(client, "ceo@latraccia.it")
     assert client.get(f"/pratiche/{scenario['pb'].id}").status_code == 200

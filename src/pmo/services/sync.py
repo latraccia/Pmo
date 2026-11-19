@@ -11,6 +11,7 @@ from sqlalchemy import select
 from pmo.config import Settings, get_settings
 from pmo.db.models import Account
 from pmo.db.session import session_scope
+from pmo.ingest.archiviazione import elabora_archiviazioni
 from pmo.ingest.catalogo import carica_catalogo
 from pmo.ingest.classifier import crea_classificatore
 from pmo.ingest.drive_sync import classifica_documenti, sincronizza_drive
@@ -67,6 +68,10 @@ def sincronizza_account(
                 run = elabora_estrazioni(session, account, settings)
                 if run is not None:
                     esito["estrazione"] = {"stato": run.stato, **run.contatori, "errori": run.errori[:5]}
+            # Specifiche e verbali nella cartella della commessa sul Drive condiviso.
+            run = elabora_archiviazioni(session, account, settings)
+            if run is not None:
+                esito["archivio"] = {"stato": run.stato, **run.contatori, "errori": run.errori[:5]}
     finally:
         with _lock_globale:
             _in_corso.pop(account_id, None)

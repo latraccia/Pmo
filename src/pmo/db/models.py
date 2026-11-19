@@ -447,6 +447,7 @@ class Pratica(Base):
     riferimenti: Mapped[dict] = mapped_column(JSONType, default=dict)  # numero ordine, CIG, protocollo, SIA, VTE...
     drive_folder_id: Mapped[str | None] = mapped_column(String(128))
     drive_folder_url: Mapped[str | None] = mapped_column(String(500))
+    archivio_url: Mapped[str | None] = mapped_column(String(500))  # la cartella d'archivio sul Drive condiviso
     note: Mapped[str] = mapped_column(Text, default="")
     ultimo_evento_at: Mapped[datetime | None] = mapped_column(TZDateTime, index=True)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
@@ -959,6 +960,76 @@ class Estrazione(Base):
     def nome_file(self) -> str:
         nomi = [f.get("nome", "") for f in self.file or [] if f.get("usato", True)]
         return ", ".join(n for n in nomi if n) or (self.documento.nome if self.documento else "")
+
+
+class CategoriaArchivio(enum.StrEnum):
+    SPECIFICHE = "specifiche"
+    VERBALI = "verbali"
+    ALTRO = "altro"
+
+
+ETICHETTE_CATEGORIA_ARCHIVIO = {"specifiche": "Specifiche", "verbali": "Verbali", "altro": "Altro"}
+ETICHETTE_PROVENIENZA = {"cliente": "dal cliente", "nostro": "nostro"}
+
+
+class StatoArchivio(enum.StrEnum):
+    IN_ATTESA = "in_attesa"
+    FATTO = "fatto"
+    SALTATO = "saltato"  # lo stesso file c'è già nell'archivio della commessa
+    ERRORE = "errore"
+
+
+ETICHETTE_STATO_ARCHIVIO = {
+    StatoArchivio.IN_ATTESA: "Da archiviare",
+    StatoArchivio.FATTO: "Archiviato",
+    StatoArchivio.SALTATO: "Già in archivio",
+    StatoArchivio.ERRORE: "Errore",
+}
+
+
+class ArchivioFile(Base):
+    """Un file nell'archivio della commessa sul Drive condiviso (specifiche, verbali, altro). È insieme la coda (i file
+    da copiare dalla mail o da Drive) e l'elenco di ciò che è archiviato. Offerte e ordini non si archiviano: di loro
+    restano il riferimento alla fonte e le righe."""
+
+    __tablename__ = "archivio_file"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pratica_id: Mapped[int] = mapped_column(ForeignKey("pratiche.id", ondelete="CASCADE"), index=True)
+    categoria: Mapped[str] = mapped_column(String(16), default=CategoriaArchivio.ALTRO)
+    provenienza: Mapped[str] = mapped_column(String(16), default="cliente")  # cliente | nostro
+    fonte: Mapped[str] = mapped_column(String(16))  # mail | drive | caricato
+    messaggio_id: Mapped[int | None] = mapped_column(ForeignKey("messaggi.id", ondelete="SET NULL"), index=True)
+    attachment_id: Mapped[str] = mapped_column(Text, default="")
+    documento_id: Mapped[int | None] = mapped_column(ForeignKey("documenti.id", ondelete="SET NULL"), index=True)
+    evento_id: Mapped[int | None] = mapped_column(ForeignKey("eventi.id", ondelete="SET NULL"), index=True)
+    nome: Mapped[str] = mapped_column(String(500), default="")
+    mime: Mapped[str] = mapped_column(String(255), default="")
+    dimensione: Mapped[int | None] = mapped_column(Integer)
+    hash: Mapped[str] = mapped_column(String(64), default="", index=True)  # sha256
+    md5: Mapped[str] = mapped_column(String(32), default="")  # quello che Drive mostra: serve a ritrovare il file
+    percorso: Mapped[str] = mapped_column(String(1000), default="")
+    stato: Mapped[str] = mapped_column(String(16), default=StatoArchivio.IN_ATTESA, index=True)
+    tentativi: Mapped[int] = mapped_column(Integer, default=0)
+    errore: Mapped[str] = mapped_column(Text, default="")
+    drive_file_id: Mapped[str | None] = mapped_column(String(128))
+    web_view_link: Mapped[str | None] = mapped_column(String(1000))
+    created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
+    archiviato_at: Mapped[datetime | None] = mapped_column(TZDateTime)
+
+    pratica: Mapped[Pratica] = relationship()
+    messaggio: Mapped[Messaggio | None] = relationship()
+    documento: Mapped[Documento | None] = relationship()
+    evento: Mapped[Evento | None] = relationship()
+
+    @property
+    def etichetta_stato(self) -> str:
+        return ETICHETTE_STATO_ARCHIVIO.get(self.stato, self.stato)
+
+    @property
+    def etichetta_provenienza(self) -> str:
+        return ETICHETTE_PROVENIENZA.get(self.provenienza, self.provenienza)
 
 
 # ---------------------------------------------------------------------------------------------

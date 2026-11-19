@@ -7,11 +7,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from pmo.db.models import (
+    ArchivioFile,
     Documento,
     Estrazione,
     Evento,
     Messaggio,
     Pratica,
+    StatoArchivio,
     StatoEstrazione,
     StatoMessaggio,
     StatoVerifica,
@@ -23,7 +25,7 @@ from pmo.web.deps import get_db, pagina_per, render, utente_corrente
 router = APIRouter()
 
 
-PER_PAGINA = {"pratiche": 24, "messaggi": 20, "documenti": 24, "letture": 30, "errori": 30}
+PER_PAGINA = {"pratiche": 24, "messaggi": 20, "documenti": 24, "letture": 30, "archivio": 30, "errori": 30}
 
 
 @router.get("/revisione")
@@ -35,6 +37,7 @@ def revisione(request: Request, scheda: str = "pratiche", session: Session = Dep
         "messaggi": (Messaggio, Messaggio.stato == StatoMessaggio.DA_RIVEDERE.value),
         "documenti": (Documento, Documento.stato == StatoMessaggio.DA_RIVEDERE.value),
         "letture": (Estrazione, Estrazione.stato == StatoEstrazione.ERRORE.value),
+        "archivio": (ArchivioFile, ArchivioFile.stato == StatoArchivio.ERRORE.value),
         "errori": (Messaggio, Messaggio.stato == StatoMessaggio.ERRORE.value),
     }
     def base(chiave: str, *colonne):  # noqa: ANN002, ANN202
@@ -43,6 +46,8 @@ def revisione(request: Request, scheda: str = "pratiche", session: Session = Dep
         query = select(*colonne).where(condizione)
         if modello is Estrazione:  # le letture si vedono se si vede la loro commessa
             return filtra_pratiche(query.join(Pratica, Estrazione.pratica_id == Pratica.id), utente)
+        if modello is ArchivioFile:
+            return filtra_pratiche(query.join(Pratica, ArchivioFile.pratica_id == Pratica.id), utente)
         return filtra_pratiche(query, utente) if modello is Pratica else filtra_elementi(query, utente, modello)
 
     conteggi = {k: session.scalar(base(k, func.count(m.id))) or 0 for k, (m, _) in filtri.items()}
@@ -53,6 +58,7 @@ def revisione(request: Request, scheda: str = "pratiche", session: Session = Dep
     documenti: list = []
     errori: list = []
     letture: list = []
+    archivio: list = []
     if scheda == "pratiche":
         pratiche = session.scalars(
             base("pratiche", Pratica)
@@ -85,6 +91,14 @@ def revisione(request: Request, scheda: str = "pratiche", session: Session = Dep
             .offset(pagina.offset)
             .limit(pagina.per_pagina)
         ).all()
+    elif scheda == "archivio":
+        archivio = session.scalars(
+            base("archivio", ArchivioFile)
+            .options(selectinload(ArchivioFile.pratica))
+            .order_by(ArchivioFile.id.desc())
+            .offset(pagina.offset)
+            .limit(pagina.per_pagina)
+        ).all()
     else:
         errori = session.scalars(
             base("errori", Messaggio).order_by(Messaggio.data.desc()).offset(pagina.offset).limit(pagina.per_pagina)
@@ -108,6 +122,7 @@ def revisione(request: Request, scheda: str = "pratiche", session: Session = Dep
         documenti=documenti,
         errori=errori,
         letture=letture,
+        archivio=archivio,
         eventi_per_messaggio=eventi_per_messaggio,
         pratiche_aperte=pratiche_aperte,
     )

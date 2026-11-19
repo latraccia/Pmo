@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from pmo.config import get_settings
 from pmo.db.models import (
+    ETICHETTE_CATEGORIA_ARCHIVIO,
     ETICHETTE_EVENTO,
     ETICHETTE_STATO,
     ETICHETTE_TIPO_PRATICA,
@@ -46,6 +47,7 @@ from pmo.permessi import (
     vede_tutto,
 )
 from pmo.rules.engine import ordina_gravita
+from pmo.services import archivio as archivio_svc
 from pmo.services import ordini as ordini_svc
 from pmo.services import pratiche as svc
 from pmo.services.richieste import (
@@ -350,6 +352,8 @@ def dettaglio(request: Request, pratica_id: int, session: Session = Depends(get_
     prodotti = session.scalars(select(Prodotto).where(Prodotto.attivo.is_(True)).order_by(Prodotto.nome)).all()
     utenti = session.scalars(select(User).where(User.attivo.is_(True)).order_by(User.nome)).all()
     proposti = [e for e in eventi if e.stato_verifica == StatoVerifica.PROPOSTO]
+    archiviati = archivio_svc.file_di(session, pratica)
+    mail_archiviate, documenti_archiviati = archivio_svc.archiviati_per_origine(archiviati)
     return render(
         request,
         "pratiche/dettaglio.html",
@@ -373,6 +377,14 @@ def dettaglio(request: Request, pratica_id: int, session: Session = Depends(get_
         riferimenti_testo="\n".join(f"{k}={v}" for k, v in (pratica.riferimenti or {}).items()),
         residui_offerte={r.id: ordini_svc.residuo_revisione(r) for r in ordini_svc.revisioni_accettate(pratica)},
         importi_calcolati=ordini_svc.importi_calcolati(pratica),
+        archivio_attivo=archivio_svc.attivo(),
+        archivio_gruppi=archivio_svc.per_categoria(archiviati),
+        archivio_coda=[v for v in archiviati if v.stato in ("in_attesa", "errore")],
+        archivio_n=sum(1 for v in archiviati if v.stato == "fatto"),
+        mail_archiviate=mail_archiviate,
+        documenti_archiviati=documenti_archiviati,
+        allegati_archiviabili={m.id for m in messaggi if archivio_svc.allegati_da_archiviare(m)},
+        categorie_archivio=ETICHETTE_CATEGORIA_ARCHIVIO,
     )
 
 

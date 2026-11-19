@@ -18,6 +18,9 @@ Con `PMO_SCHEDULER_ENABLED=true` in `.env` il server esegue ogni `PMO_SYNC_INTER
 completa: lettura di Gmail e Drive, classificazione con l'IA e calcolo dei solleciti. Se il PC è spento o in
 sospensione i giri saltati non si recuperano uno per uno: al risveglio ne parte uno solo.
 
+- **Archivio della commessa:** con `PMO_ARCHIVIO_CARTELLA` (per esempio `G:\Drive condivisi\Sanita\Archivio commesse`)
+  il giro copia specifiche e verbali nella cartella della commessa. Serve Google Drive per desktop attivo con lo stesso
+  utente: se il disco G: non è raggiungibile i file restano in coda e si riprova al giro dopo.
 - **Costo:** la lettura di Gmail e Drive è gratuita. La classificazione consuma token Anthropic solo per la posta nuova
   (poche decine di messaggi al giorno).
 - **Credito esaurito:** la classificazione si ferma dopo 5 richieste rifiutate e i messaggi restano in coda "nuovi".

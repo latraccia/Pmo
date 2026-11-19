@@ -14,6 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from pmo.config import get_settings
 from pmo.web.deps import STATIC_DIR, NonAutenticato
 from pmo.web.routes import (
+    archivio,
     auth,
     caselle,
     clienti,
@@ -64,7 +65,8 @@ def create_app() -> FastAPI:
             destinazione += "?" + request.url.query
         return RedirectResponse(f"/login?next={quote(destinazione)}", status_code=303)
 
-    for router in (auth.router, dashboard.router, pratiche.router, ordini.router, clienti.router, solleciti.router, revisione.router, caselle.router, impostazioni.router):
+    # archivio prima di pratiche: /messaggi/{id}/archivia non deve finire nella route generica /messaggi/{id}/{azione}
+    for router in (auth.router, dashboard.router, archivio.router, pratiche.router, ordini.router, clienti.router, solleciti.router, revisione.router, caselle.router, impostazioni.router):
         app.include_router(router)
 
     @app.get("/healthz", include_in_schema=False)

@@ -130,6 +130,38 @@ class DriveClient:
         )
         return resp.get("files", []) or []
 
+    def cartelle_con_nome(self, nome: str) -> list[dict[str, Any]]:
+        """Le cartelle con esattamente questo nome, in tutti i Drive (anche condivisi) visibili all'account."""
+        nome = nome.replace("\\", "\\\\").replace("'", "\\'")
+        resp = (
+            self.service.files()
+            .list(
+                q=f"mimeType = '{FOLDER_MIME}' and name = '{nome}' and trashed = false",
+                fields="files(id,name,parents,webViewLink)",
+                pageSize=10,
+                supportsAllDrives=True,
+                includeItemsFromAllDrives=True,
+                corpora="allDrives",
+            )
+            .execute()
+        )
+        return resp.get("files", []) or []
+
+    def contenuto(self, folder_id: str) -> list[dict[str, Any]]:
+        """File e cartelle dentro una cartella, con l'MD5 (per riconoscere un file caricato da Drive per desktop)."""
+        resp = (
+            self.service.files()
+            .list(
+                q=f"'{folder_id}' in parents and trashed = false",
+                fields="files(id,name,mimeType,md5Checksum,webViewLink)",
+                pageSize=1000,
+                supportsAllDrives=True,
+                includeItemsFromAllDrives=True,
+            )
+            .execute()
+        )
+        return resp.get("files", []) or []
+
     def walk(self, folder_id: str, nome_radice: str = "", ricorsivo: bool = True, max_cartelle: int = 3000) -> Iterator[FileDrive]:
         """Visita in ampiezza la cartella e restituisce i file (non le cartelle) con il loro percorso."""
         coda: deque[tuple[str, str]] = deque([(folder_id, nome_radice)])

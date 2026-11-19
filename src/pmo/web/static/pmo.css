@@ -755,3 +755,7 @@ a.pmo-title-link:focus-visible { outline: 2px solid var(--tr-brand-500); outline
 .pmo-righe td.pmo-righe__pos .pmo-field--narrow { width: 48px; }
 .pmo-righe .tr-field__control[readonly] { background: var(--tr-surface-muted, rgba(0, 0, 0, 0.04)); color: var(--tr-ink-600); cursor: default; }
 .pmo-righe__guida { margin: 0 0 var(--tr-space-3); max-width: var(--tr-measure-prose); }
+
+/* Archivio della commessa: Specifiche, Verbali, Altro affiancati quando c'e' spazio. */
+.pmo-archivio { display: grid; gap: var(--tr-space-5, 1.25rem); grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.pmo-archivio__gruppo .pmo-list { margin-top: var(--tr-space-2, .5rem); }

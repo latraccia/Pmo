@@ -47,6 +47,7 @@ Gmail / Drive (per casella)        Claude (structured outputs)
 | `offerte`, `revisioni_offerta`, `righe_offerta` | offerte della commessa, ciascuna con il suo cliente (obbligatorio), con le revisioni (bozza, inviata, accettata, rifiutata, superata), le condizioni e le righe (modulo, quantità, prezzo, sconto, IVA; importo netto calcolato) |
 | `ordini`, `righe_ordine` | ordini della commessa con le righe; conformità all'offerta (esito della verifica in JSON), parziale, deroga (motivo, autore, data), avanzamento, attesa (chi aspetta chi e perché), chiave di idempotenza per gli ordini nati dagli eventi |
 | `estrazioni` | letture delle righe da un documento con Claude: fonte (mail, Drive, protocollo), mail o documento d'origine, ordine o revisione d'offerta di destinazione, stato (in attesa, fatta, non riletta, errore), tentativi, file letti con hash sha256, risultato (testata, righe, avvisi), modello e token. È insieme la coda e il registro: le righe lette ne portano l'`estrazione_id` |
+| `archivio_file` | file nell'archivio della commessa sul Drive condiviso: categoria (specifiche, verbali, altro), provenienza (cliente, nostro), fonte (mail con l'allegato, Drive, caricato), evento d'origine, nome, hash sha256 e MD5, percorso sul disco, stato (da archiviare, archiviato, doppione, errore), tentativi, link Drive. È insieme la coda e l'elenco; `pratiche.archivio_url` è il link della cartella |
 | `allocazioni_righe` | quanto di una riga d'offerta copre una riga d'ordine (automatica o manuale): da qui il residuo |
 | `ordini_messaggi` | mail collegate agli ordini: una mail può riguardare più ordini |
 | `eventi` | cronologia: tipo, data, titolo, descrizione, fonte (email/drive/manuale/sistema) con id e URL, importo, scadenza, confidenza, `stato_verifica` |
@@ -84,7 +85,8 @@ Un evento confermato porta la pratica alla fase che implica (tabella `FASE_PER_E
 3. `classifica_messaggi`: messaggi `nuovo` raggruppati per thread → prompt con storia del thread e pratica pre-collegata → chiamata al modello → `collega_messaggio`. Errori temporanei: nuovo tentativo al giro successivo (massimo 3). Commit per thread.
 4. `classifica_documenti`: a gruppi di 8 → `collega_documento`.
 5. `elabora_estrazioni` (`ingest/estrazione_righe.py`): le letture in coda di questa casella, accodate quando un evento ordine o offerta è stato confermato → scaricamento dei file (allegato Gmail, file Drive; i documenti Google esportati in PDF) → file già letti (stesso hash) saltati → `EstrattoreClaude` (PDF come blocchi `document`, listino e offerta di riferimento nel system in cache, schema `DocumentoLetto`) → `services/estrazioni.applica_risultato`: righe proposte, testata, verifica. Errori temporanei: nuovo tentativo al giro successivo (massimo 3); dopo errori consecutivi il giro si ferma senza consumare tentativi.
-6. `esegui_regole`: aggiorna i solleciti.
+6. `elabora_archiviazioni` (`ingest/archiviazione.py`): i file in coda per l'archivio (allegati e documenti degli eventi di specifiche e verbali confermati, o archiviati a mano) → scaricamento → stesso contenuto già archiviato nella commessa: doppione, non scritto → scrittura nella cartella della commessa (`connectors/archivio.py`: file temporaneo poi rinominato) → link web ritrovato in sola lettura su Drive (cartella per nome, file per MD5) quando Drive per desktop l'ha sincronizzato. Senza `PMO_ARCHIVIO_CARTELLA` non fa niente.
+7. `esegui_regole`: aggiorna i solleciti.
 
 ## Decisioni e limiti
 

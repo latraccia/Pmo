@@ -67,3 +67,14 @@ Quando un evento **ordine ricevuto**, **offerta inviata** od **offerta accettata
 - **Niente doppie letture.** Lo stesso file (stesso hash) arrivato da un'altra fonte non va a Claude; un file diverso della stessa offerta, quando le righe sono già lette, viene solo registrato come fonte in più.
 - **Eventi scartati.** Scartare o eliminare l'evento elimina l'ordine o l'offerta che aveva creato, se ha solo righe "Da dettagliare" o proposte; con righe confermate resta, staccato dall'evento.
 
+## Archivio della commessa
+
+Ogni commessa ha una cartella sul Drive condiviso (`PMO_ARCHIVIO_CARTELLA`), con le sottocartelle **Specifiche**, **Verbali** e **Altro**. Si archivia:
+
+| Evento confermato | Cartella | Provenienza |
+|---|---|---|
+| specifiche ricevute | Specifiche | dal cliente |
+| specifiche inviate | Specifiche | nostro |
+| riunione, SAL, collaudo, SAL firmato, consegna | Verbali | dal mittente della mail (nostro se scritta da un dominio interno) |
+
+Offerte, ordini e fatture **non** si archiviano: di loro restano il riferimento alla fonte e le righe. Degli allegati di una mail si scartano le immagini piccole (loghi e firme). Dalla commessa si archiviano a mano una mail (tutti i suoi allegati) o un documento Drive nella cartella scelta, oppure si carica un file dal PC. Lo stesso contenuto nella stessa commessa si archivia una volta sola; un nome già usato da un file diverso diventa «nome (2)». Scartare un evento toglie dalla coda i file non ancora archiviati; quelli già scritti restano: dal Drive condiviso non si cancella niente in automatico. Le specifiche non hanno un passo di approvazione: archiviarle e confermare l'evento basta a far avanzare la fase.

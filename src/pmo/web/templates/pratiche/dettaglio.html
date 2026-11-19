@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% from "_ds.html" import eyebrow, campo, area, selezione, fase, da_confermare, stato_sollecito, sollecito, csrf, tappe, scelta_fase, conformita with context %}
+{%- macro archivia_in(azione) -%}
+<form method="post" action="{{ azione }}" class="pmo-inline">{{ csrf() }}{% call selezione("categoria", "Archivia in", compatto=true) %}{% for k, v in categorie_archivio.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}{% endcall %}<button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit">Archivia</button></form>
+{%- endmacro -%}
 {% block titolo %}{{ pratica.codice }} · {{ app_name }}{% endblock %}
 {% block contenuto %}
 {% set proposta = pratica.stato_verifica == 'proposto' %}
@@ -107,7 +110,7 @@
 {% set viste = [
   ("scheda", "Scheda", none),
   ("messaggi", "Messaggi", messaggi | length),
-  ("documenti", "Documenti", documenti | length),
+  ("documenti", "Documenti", (documenti | length) + archivio_n),
   ("solleciti", "Solleciti", aperti | length),
   ("ordini", "Offerte e ordini", pratica.ordini | length),
   ("cronologia", "Cronologia", eventi | length)] %}
@@ -223,6 +226,7 @@
               <a class="tr-btn tr-btn--quiet tr-btn--sm" href="{{ m.gmail_url }}" target="_blank" rel="noopener"><span>Apri in Gmail</span><span class="tr-icon tr-icon--external-link" aria-hidden="true"></span></a>
               <form method="post" action="/messaggi/{{ m.id }}/collega" class="pmo-inline">{{ csrf() }}<input type="hidden" name="ritorno" value="{{ ritorno }}">{{ campo("codice", "Sposta su", compatto=true, segnaposto="PMO-AAAA-NNNN") }}<button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Sposta</button></form>
               <form method="post" action="/messaggi/{{ m.id }}/scollega">{{ csrf() }}<input type="hidden" name="ritorno" value="{{ ritorno }}"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Scollega</button></form>
+              {% if puo(utente, 'modificare_pratica') and archivio_attivo and m.id in allegati_archiviabili and m.id not in mail_archiviate %}{{ archivia_in("/messaggi/" ~ m.id ~ "/archivia") }}{% endif %}
               {% if m.stato == 'da_rivedere' %}
               <form method="post" action="/messaggi/{{ m.id }}/conferma">{{ csrf() }}<input type="hidden" name="ritorno" value="{{ ritorno }}"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit"><span class="tr-icon tr-icon--check" aria-hidden="true"></span><span>Conferma collegamento</span></button></form>
               {% endif %}
@@ -239,7 +243,63 @@
 
   {# ---- Documenti ---- #}
   <section class="tr-card pmo-vista" id="vista-documenti" role="tabpanel" aria-labelledby="tab-documenti">
+    {%- set archiviare = puo(utente, 'modificare_pratica') and archivio_attivo -%}
+    {#- Archivio della commessa sul Drive condiviso: specifiche, verbali, altro. Offerte e ordini non ci vanno: stanno
+        nella vista Offerte e ordini, con la loro fonte e le righe. -#}
     <div class="tr-card__head">
+      <h2 class="tr-card__title">Archivio <em>della commessa</em></h2>
+      <span class="tr-card__aside">{% if pratica.archivio_url %}<a href="{{ pratica.archivio_url }}" target="_blank" rel="noopener">Apri la cartella su Drive</a>{% elif archivio_attivo %}specifiche, verbali e altro{% else %}non configurato{% endif %}</span>
+    </div>
+    {% if not archivio_attivo %}
+    <p class="tr-card__empty">Archivio non configurato: indica la cartella del Drive condiviso in PMO_ARCHIVIO_CARTELLA.</p>
+    {% else %}
+    <div class="pmo-archivio">
+      {% for categoria, etichetta in categorie_archivio.items() %}
+      <div class="pmo-archivio__gruppo">
+        {{ eyebrow(etichetta, archivio_gruppi.get(categoria, []) | length) }}
+        {% if archivio_gruppi.get(categoria) %}
+        <ul class="pmo-list">
+          {% for v in archivio_gruppi[categoria] %}
+          <li>
+            <p class="pmo-voce__titolo">{% if v.web_view_link %}<a class="pmo-title-link" href="{{ v.web_view_link }}" target="_blank" rel="noopener">{{ v.nome }}</a>{% else %}{{ v.nome }}{% endif %}</p>
+            <p class="pmo-dato">{{ v.etichetta_provenienza }} · {{ (v.archiviato_at or v.created_at) | data }}{% if v.fonte == 'mail' and v.messaggio %} · dalla mail «{{ v.messaggio.subject | truncate(50) }}»{% elif v.fonte == 'caricato' %} · caricato a mano{% endif %}{% if not v.web_view_link %} · <span class="pmo-meta">in sincronizzazione su Drive</span>{% endif %}</p>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="pmo-small pmo-muted">Nessun file</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if archivio_coda %}
+    <div class="pmo-mt-5">{{ eyebrow("Da archiviare", archivio_coda | length) }}</div>
+    <ul class="pmo-list">
+      {% for v in archivio_coda %}
+      <li>
+        <p class="pmo-voce__titolo">{{ v.nome or 'File' }} <span class="tr-chip">{{ v.etichetta_stato }}</span></p>
+        <p class="pmo-dato">{{ categorie_archivio.get(v.categoria, v.categoria) }} · {{ v.etichetta_provenienza }}{% if v.stato == 'in_attesa' %} · lo copia il prossimo giro di sincronizzazione{% endif %}</p>
+        {% if v.errore %}<p class="pmo-riga__avviso">{{ v.errore }}</p>{% endif %}
+        {% if archiviare and v.stato == 'errore' %}<form method="post" action="/archivio/{{ v.id }}/riprova" class="pmo-inline">{{ csrf() }}<button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit">Riprova</button></form>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if archiviare %}
+    <details class="pmo-details pmo-mt-5">
+      <summary><span class="pmo-details__label">Carica un file nell'archivio</span></summary>
+      <form method="post" action="/pratiche/{{ pratica.id }}/archivio/carica" enctype="multipart/form-data" class="pmo-details__body">
+        {{ csrf() }}
+        <div class="pmo-grid">
+          {{ campo("file", "File", tipo="file", obbligatorio=true, aiuto="Un verbale, una specifica, un documento di lavoro") }}
+          {% call selezione("categoria", "Cartella") %}{% for k, v in categorie_archivio.items() %}<option value="{{ k }}" {{ 'selected' if k == 'altro' }}>{{ v }}</option>{% endfor %}{% endcall %}
+          {% call selezione("provenienza", "Provenienza") %}<option value="nostro">Nostro</option><option value="cliente">Dal cliente</option>{% endcall %}
+        </div>
+        <div class="tr-card__foot"><button class="tr-btn tr-btn--secondary" type="submit"><span class="tr-icon tr-icon--upload" aria-hidden="true"></span><span>Carica nell'archivio</span></button></div>
+      </form>
+    </details>
+    {% endif %}
+    {% endif %}
+
+    <div class="tr-card__head pmo-mt-6">
       <h2 class="tr-card__title">Documenti <em>collegati</em></h2>
       <span class="tr-card__aside">{{ documenti | length }}</span>
     </div>
@@ -251,6 +311,7 @@
         <p class="pmo-dato">{{ d.percorso }}</p>
         <div class="pmo-scheda__stati pmo-mt-3">
           <span class="pmo-meta">{{ d.tipo_documento or 'documento' }} · modificato il {{ d.modified_time | data }}</span>
+          {% if archiviare and d.id not in documenti_archiviati %}{{ archivia_in("/documenti/" ~ d.id ~ "/archivia") }}{% elif d.id in documenti_archiviati %}<span class="tr-chip">In archivio</span>{% endif %}
           {% if d.stato == 'da_rivedere' %}{{ da_confermare("Da verificare") }}
           <form method="post" action="/documenti/{{ d.id }}/conferma">{{ csrf() }}<input type="hidden" name="ritorno" value="{{ ritorno }}"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit"><span class="tr-icon tr-icon--check" aria-hidden="true"></span><span>Conferma</span></button></form>
           {% endif %}

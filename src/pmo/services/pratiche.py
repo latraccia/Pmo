@@ -31,6 +31,7 @@ from pmo.db.models import (
     TipoFonte,
     User,
 )
+from pmo.services import archivio as archivio_svc
 from pmo.services import estrazioni as estrazioni_svc
 from pmo.services import ordini as ordini_svc
 from pmo.services.codici import prossimo_codice
@@ -256,6 +257,9 @@ def _aggiorna_importi_e_riferimenti(session: Session, pratica: Pratica, evento: 
         if avviso:
             evento.dati = {**(evento.dati or {}), "avviso": avviso}
         estrazioni_svc.accoda_da_evento(session, evento, revisione=revisione)
+    elif evento.tipo in archivio_svc.CATEGORIA_PER_EVENTO:
+        # Specifiche e verbali: i file della mail (o il documento Drive) vanno nell'archivio della commessa.
+        archivio_svc.accoda_da_evento(session, evento)
     riferimenti = (evento.dati or {}).get("riferimenti") or {}
     if riferimenti:
         nuovi = dict(pratica.riferimenti or {})
@@ -407,6 +411,7 @@ def rifiuta_evento(session: Session, evento: Evento, user_id: int | None = None)
     segue l'evento (vedi ordini.evento_rimosso); restituisce la frase che lo dice, se c'è."""
     evento.stato_verifica = StatoVerifica.RIFIUTATO
     evento.dati = {**(evento.dati or {}), "rifiutato_da": user_id}
+    archivio_svc.evento_rimosso(session, evento)
     return ordini_svc.evento_rimosso(session, evento)
 
 

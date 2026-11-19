@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_ds.html" import eyebrow, campo, spunta, esito, csrf with context %}
+{% from "_ds.html" import eyebrow, campo, selezione, spunta, esito, csrf with context %}
 {% block titolo %}Caselle · {{ app_name }}{% endblock %}
 {% block contenuto %}
 {%- set cartelle = accounts | map(attribute='watched_folders') | map('length') | sum -%}

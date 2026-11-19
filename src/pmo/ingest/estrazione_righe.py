@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Callable
-from typing import Any
 
 from googleapiclient.errors import HttpError
 from sqlalchemy import or_, select
@@ -30,6 +29,7 @@ from pmo.db.models import (
 )
 from pmo.ingest.classifier import ErroreClassificazione
 from pmo.ingest.estrattore import Estrattore, EstrattoreNullo, FileDaLeggere, crea_estrattore
+from pmo.ingest.scaricamento import Clienti, errore_google
 from pmo.ingest.serie_errori import MOTIVO_INTERRUZIONE, SERIE_ERRORI_MAX
 from pmo.ingest.text_extract import estrai_testo
 from pmo.services import estrazioni as svc
@@ -40,47 +40,6 @@ log = logging.getLogger(__name__)
 MAX_TENTATIVI = 3
 MAX_CARATTERI_WORD = 60_000
 MAX_ARTICOLI_CONTESTO = 500
-
-
-class Clienti:
-    """I client Google dell'account, creati solo se servono (e una volta sola per giro)."""
-
-    def __init__(self, account: Account, settings: Settings, *, gmail: Callable | None = None, drive: Callable | None = None):
-        self.account, self.settings = account, settings
-        self._fabbriche = {"gmail": gmail, "drive": drive}
-        self._creati: dict[str, Any] = {}
-
-    def _crea(self, tipo: str) -> Any:
-        if tipo not in self._creati:
-            fabbrica = self._fabbriche[tipo]
-            if fabbrica is None:
-                from pmo.connectors.google_oauth import credentials_per_account
-
-                creds = credentials_per_account(self.account, self.settings)
-                if tipo == "gmail":
-                    from pmo.connectors.gmail import GmailClient
-
-                    self._creati[tipo] = GmailClient(creds)
-                else:
-                    from pmo.connectors.drive import DriveClient
-
-                    self._creati[tipo] = DriveClient(creds)
-            else:
-                self._creati[tipo] = fabbrica(self.account)
-        return self._creati[tipo]
-
-    @property
-    def gmail(self) -> Any:
-        return self._crea("gmail")
-
-    @property
-    def drive(self) -> Any:
-        return self._crea("drive")
-
-
-def _errore_google(exc: HttpError, cosa: str) -> ErroreClassificazione:
-    stato = getattr(getattr(exc, "resp", None), "status", 0) or 0
-    return ErroreClassificazione(f"{cosa}: errore Google {stato}", temporaneo=stato == 429 or stato >= 500)
 
 
 def _da_byte(nome: str, mime: str, dati: bytes) -> FileDaLeggere:
@@ -101,7 +60,7 @@ def _file_mail(estrazione: Estrazione, clienti: Clienti, settings: Settings) -> 
         try:
             dati = clienti.gmail.get_attachment(messaggio.gmail_message_id, allegato["attachment_id"])
         except HttpError as exc:
-            raise _errore_google(exc, f"Allegato {allegato.get('filename')}") from exc
+            raise errore_google(exc, f"Allegato {allegato.get('filename')}") from exc
         file.append(_da_byte(allegato.get("filename") or "allegato", allegato.get("mime_type") or "", dati))
     return file
 
@@ -118,7 +77,7 @@ def _file_drive(estrazione: Estrazione, clienti: Clienti, settings: Settings) ->
     try:
         dati = clienti.drive.scarica(documento.drive_file_id, documento.mime_type)
     except HttpError as exc:
-        raise _errore_google(exc, documento.nome) from exc
+        raise errore_google(exc, documento.nome) from exc
     return [_da_byte(documento.nome, "application/pdf" if google else documento.mime_type, dati)]
 
 

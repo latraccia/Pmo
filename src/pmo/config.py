@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     estrazione_max_file: int = 3  # allegati letti per mail
     estrazione_max_mb: int = 20
     estrazione_per_giro: int = 20
+    # Archivio della commessa (specifiche, verbali, altro): una cartella sul disco, di norma un Drive condiviso
+    # mappato da Drive per desktop. Vuota = archivio spento.
+    archivio_cartella: str = ""
+    archivio_per_giro: int = 30
+    archivio_max_mb: int = 50
 
     # --- Scheduler e digest ---------------------------------------------------------------------
     scheduler_enabled: bool = False

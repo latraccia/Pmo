@@ -22,6 +22,7 @@ os.environ.update(
         "PMO_ADMIN_EMAILS": "admin@latraccia.it",
         "PMO_BASE_URL": "http://testserver",
         "PMO_EXTRACT_ATTACHMENTS": "false",
+        "PMO_ARCHIVIO_CARTELLA": "",  # l'archivio vero (G:) non si tocca mai: i test usano una cartella temporanea
     }
 )
 os.environ.pop("ANTHROPIC_API_KEY", None)
