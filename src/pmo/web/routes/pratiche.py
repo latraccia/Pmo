@@ -49,6 +49,7 @@ from pmo.permessi import (
 )
 from pmo.rules.engine import ordina_gravita
 from pmo.services import archivio as archivio_svc
+from pmo.services import clienti as clienti_svc
 from pmo.services import ordini as ordini_svc
 from pmo.services import pratiche as svc
 from pmo.services import priorita as priorita_svc
@@ -599,6 +600,9 @@ def _collega_elemento(session: Session, elemento, codice: str, utente: User) -> 
         # Su una commessa ancora proposta gli eventi restano proposti: si confermano con lei.
         if evento.stato_verifica == StatoVerifica.PROPOSTO and pratica.stato_verifica == StatoVerifica.CONFERMATO:
             svc.conferma_evento(session, evento, utente.id)
+    if isinstance(elemento, Messaggio):
+        # un collegamento fatto da una persona insegna il dominio del cliente (diventa una proposta)
+        clienti_svc.osserva_dominio(session, elemento, pratica.cliente, list(get_settings().internal_domains))
     return pratica
 
 

@@ -46,6 +46,51 @@
 </details>
 {% endif %}
 
+{% if doppioni or domini_proposti %}
+<div class="pmo-section pmo-due-colonne">
+  {% if doppioni %}
+  <details class="tr-card pmo-details" open>
+    <summary><span class="pmo-details__label">Possibili doppioni · {{ doppioni | length }}</span></summary>
+    <div class="pmo-details__body">
+      <p class="pmo-small pmo-muted">Clienti che sembrano lo stesso ente. Unendoli, commesse, offerte, referenti e domini passano al cliente che resta; l'altro nome diventa un alias.</p>
+      <ul class="pmo-lista-decisioni">
+      {% for d in doppioni %}
+        <li>
+          <p><a href="/clienti/{{ d.a.id }}">{{ d.a.nome }}</a> <span class="pmo-muted">e</span> <a href="/clienti/{{ d.b.id }}">{{ d.b.nome }}</a></p>
+          <p class="pmo-small pmo-muted">{{ d.motivo }}</p>
+          <div class="tr-btn-group">
+            <form method="post" action="/clienti/{{ d.b.id }}/unisci" data-conferma="Unire «{{ d.b.nome }}» in «{{ d.a.nome }}»? Le sue commesse passano a «{{ d.a.nome }}».">{{ csrf() }}<input type="hidden" name="destinazione_id" value="{{ d.a.id }}"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Tieni «{{ d.a.nome | truncate(40) }}»</button></form>
+            <form method="post" action="/clienti/{{ d.a.id }}/unisci" data-conferma="Unire «{{ d.a.nome }}» in «{{ d.b.nome }}»? Le sue commesse passano a «{{ d.b.nome }}».">{{ csrf() }}<input type="hidden" name="destinazione_id" value="{{ d.b.id }}"><button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit">Tieni «{{ d.b.nome | truncate(40) }}»</button></form>
+          </div>
+        </li>
+      {% endfor %}
+      </ul>
+    </div>
+  </details>
+  {% endif %}
+  {% if domini_proposti %}
+  <details class="tr-card pmo-details" open>
+    <summary><span class="pmo-details__label">Domini email da confermare · {{ domini_proposti | length }}</span></summary>
+    <div class="pmo-details__body">
+      <p class="pmo-small pmo-muted">Domini visti su mail collegate con certezza alle commesse del cliente. Confermati, servono a riconoscere il cliente nelle mail successive.</p>
+      <ul class="pmo-lista-decisioni">
+      {% for p in domini_proposti %}{% set o = p.osservazione %}
+        <li>
+          <p><strong>{{ o.dominio }}</strong> → <a href="/clienti/{{ o.cliente_id }}">{{ o.cliente.nome }}</a></p>
+          <p class="pmo-small pmo-muted">{{ o.conteggio }} {{ 'mail collegata' if o.conteggio == 1 else 'mail collegate' }}{% if p.altri_clienti %} · <span class="tr-status tr-status--warning">visto anche su {{ p.altri_clienti }} {{ 'altro cliente' if p.altri_clienti == 1 else 'altri clienti' }}: probabile partner</span>{% endif %}</p>
+          <div class="tr-btn-group">
+            <form method="post" action="/clienti/domini/{{ o.id }}/conferma">{{ csrf() }}<input type="hidden" name="ritorno" value="/clienti"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Conferma</button></form>
+            <form method="post" action="/clienti/domini/{{ o.id }}/scarta">{{ csrf() }}<input type="hidden" name="ritorno" value="/clienti"><button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit">Scarta</button></form>
+          </div>
+        </li>
+      {% endfor %}
+      </ul>
+    </div>
+  </details>
+  {% endif %}
+</div>
+{% endif %}
+
 <section class="pmo-section" aria-label="Elenco dei clienti">
   {% if clienti %}
   <div class="tr-panel pmo-scroll"><table class="pmo-table">

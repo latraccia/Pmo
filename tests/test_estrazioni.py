@@ -333,3 +333,17 @@ def test_quantita_leggibili():
     from pmo.services.verifica_ordini import quantita_leggibile
 
     assert [quantita_leggibile(x) for x in (D("1.000"), D("10.000"), D("2.500"), D("0.000"), 3)] == ["1", "10", "2,5", "0", "3"]
+
+
+def test_anagrafica_del_cliente_dal_documento(db, settings, mondo):
+    from pmo.ingest.estrattore import AnagraficaLetta
+
+    acc, pratica, cliente = mondo["account"], mondo["pratica"], mondo["cliente"]
+    cliente.pec = "vecchia@pec.example"
+    _evento_ordine(db, pratica, _mail(db, acc))
+    letto = _ordine_letto(cliente=AnagraficaLetta(ragione_sociale="Azienda Sanitaria Prova", partita_iva="01234567890", pec="nuova@pec.example", codice_sdi="UFABCD"))
+    elabora_estrazioni(db, acc, settings, estrattore=EstrattoreFinto(letto), clienti=_clienti(acc, settings, gmail=GmailFinto({"a1": PDF})))
+    db.refresh(cliente)
+    assert cliente.ragione_sociale == "Azienda Sanitaria Prova" and cliente.partita_iva == "01234567890" and cliente.codice_sdi == "UFABCD"
+    assert cliente.pec == "vecchia@pec.example"
+    assert any("PEC nel documento" in a for a in db.query(Estrazione).one().avvisi)

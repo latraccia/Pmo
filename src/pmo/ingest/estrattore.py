@@ -36,6 +36,9 @@ Regole:
 - Numero e data del documento; per un ordine anche il numero dell'offerta citata, se c'è. Se l'offerta indica
   una revisione ("rev. 2", "Revisione 3"), riportane il numero.
 - Condizioni: pagamento, consegna, durata, penali, in una o due frasi.
+- Cliente: i dati anagrafici dell'ente che ordina (per un ordine) o a cui è indirizzata l'offerta (per
+  un'offerta): ragione sociale, partita IVA, codice fiscale, indirizzo, città, PEC, email, codice destinatario SDI
+  (codice univoco ufficio per la fatturazione elettronica). Mai i dati di La Traccia, che è il fornitore.
 - Quando un dato non c'è, lascialo vuoto: meglio vuoto che sbagliato. Segnala in `avvisi` i dubbi di lettura
   (cifre poco leggibili, righe tagliate, importi incoerenti)."""
 
@@ -51,6 +54,17 @@ class RigaLetta(BaseModel):
     importo: float | None = Field(default=None, description="Importo della riga senza IVA, come scritto nel documento")
 
 
+class AnagraficaLetta(BaseModel):
+    ragione_sociale: str = ""
+    partita_iva: str = ""
+    codice_fiscale: str = ""
+    indirizzo: str = Field(default="", description="Via e numero civico")
+    citta: str = ""
+    pec: str = ""
+    email: str = ""
+    codice_sdi: str = Field(default="", description="Codice destinatario o codice univoco ufficio (6 o 7 caratteri)")
+
+
 class DocumentoLetto(BaseModel):
     documento_usato: str = Field(default="", description="Nome del file che contiene l'ordine o l'offerta")
     tipo: Literal["ordine", "offerta", "altro"]
@@ -60,6 +74,7 @@ class DocumentoLetto(BaseModel):
     revisione: int | None = None
     condizioni: str = ""
     righe: list[RigaLetta] = Field(default_factory=list)
+    cliente: AnagraficaLetta | None = Field(default=None, description="L'ente cliente (non La Traccia)")
     totale_imponibile: float | None = None
     note: str = ""
     avvisi: list[str] = Field(default_factory=list)

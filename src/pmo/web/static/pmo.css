@@ -814,3 +814,11 @@ a.pmo-title-link:focus-visible { outline: 2px solid var(--tr-brand-500); outline
 /* Priorità in testa al sottotitolo della scheda, staccata dal cliente. */
 .pmo-scheda .tr-card__sub > .tr-chip:first-child,
 .pmo-scheda .tr-card__sub > .tr-status:first-child { margin-right: var(--tr-space-2); }
+
+/* Elenchi di decisioni (doppioni, domini da confermare): una riga per voce, comandi sotto. */
+.pmo-lista-decisioni { list-style: none; margin: 0; padding: 0; }
+.pmo-lista-decisioni > li { padding: var(--tr-space-3) 0; border-bottom: var(--tr-rule-thin, 1px) solid var(--tr-border-soft); }
+.pmo-lista-decisioni > li:last-child { border-bottom: 0; }
+.pmo-lista-decisioni p { margin: 0 0 var(--tr-space-1); }
+.pmo-lista-decisioni form { display: inline; }
+.pmo-due-colonne { display: grid; gap: var(--tr-space-5); grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); align-items: start; }

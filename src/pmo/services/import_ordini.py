@@ -13,26 +13,24 @@ il cliente vero agli ordini intestati a La Traccia per conto di un ente (tipo «
 from __future__ import annotations
 
 import csv
-import difflib
 import re
-import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from pmo.db.models import (
     Cliente,
-    Offerta,
     Pratica,
     StatoPratica,
     TipoPratica,
 )
 from pmo.services import pratiche as svc_pratiche
+from pmo.services.clienti import chiave_nome, parole_proprie, simili, unisci_clienti  # noqa: F401
 
 ORIGINE = "gestionale"
 NOME_LA_TRACCIA = "COOPERATIVA EDP LA TRACCIA A R.L."
@@ -124,46 +122,6 @@ def riferimenti_da_descrizione(testo: str) -> dict[str, str]:
         if trovati:
             out[chiave] = "; ".join(dict.fromkeys(trovati))
     return out
-
-
-# --- nomi dei clienti ------------------------------------------------------------------------------------------------
-
-_SIGLE = {
-    "azienda": "az", "aziende": "az", "azienza": "az", "ospedaliera": "osp", "ospedaliero": "osp", "sanitaria": "san",
-    "sanitario": "san", "universitaria": "univ", "universitario": "univ", "provinciale": "prov", "locale": "loc",
-    "unita": "u", "territoriale": "terr",
-}
-_VUOTE = {"s", "p", "a", "r", "l", "srl", "spa", "di", "della", "del", "dei", "delle", "de", "e", "la", "il", "lo", "per"}
-
-
-def chiave_nome(nome: str) -> str:
-    s = unicodedata.normalize("NFKD", nome.replace("�", "")).encode("ascii", "ignore").decode().lower()
-    s = re.sub(r"[^a-z0-9]+", " ", s)
-    return " ".join(_SIGLE.get(w, w) for w in s.split() if w not in _VUOTE)
-
-
-_GENERICHE = {
-    "az", "osp", "san", "loc", "prov", "u", "terr", "univ", "asl", "usl", "ausl", "ulss", "asp", "asst", "ao",
-    "aou", "ats", "ast", "asm", "n", "nr", "ss", "l", "socio", "regionale", "salute", "ospedale", "presidio", "policlinico",
-    "non", "piu", "uso", "utilizzare", "assistenza", "tutela", "unico", "sistema", "servizio", "dipartimento",
-}
-
-
-def parole_proprie(nome: str) -> set[str]:
-    """Le parole che distinguono un ente (luoghi, nomi), senza le sigle e i termini comuni a tutte le aziende sanitarie."""
-    return {w for w in chiave_nome(nome).split() if w not in _GENERICHE and not w.isdigit() and len(w) > 2}
-
-
-def simili(a: str, b: str) -> float:
-    ka, kb = chiave_nome(a), chiave_nome(b)
-    if not ka or not kb:
-        return 0.0
-    if ka == kb:
-        return 1.0
-    # numeri diversi (ASL Roma 2 / Roma 4, ULSS 6 / ULSS 9) vogliono dire enti diversi
-    if set(re.findall(r"\d+", ka)) != set(re.findall(r"\d+", kb)):
-        return 0.0
-    return difflib.SequenceMatcher(None, ka, kb).ratio()
 
 
 # --- decisioni (file CSV rivisto dall'utente) ------------------------------------------------------------------------
@@ -378,33 +336,6 @@ def _cliente(session: Session, nome: str, cache: dict[str, Cliente], esito: Esit
         esito.clienti_creati += 1
     cache[chiave] = cliente
     return cliente
-
-
-def unisci_clienti(session: Session, sorgente: Cliente, destinazione: Cliente) -> None:
-    """Porta commesse, offerte e referenti della sorgente nella destinazione, ne eredita domini e alias e la cancella."""
-    if sorgente.id == destinazione.id:
-        return
-    session.execute(update(Pratica).where(Pratica.cliente_id == sorgente.id).values(cliente_id=destinazione.id))
-    session.execute(update(Offerta).where(Offerta.cliente_id == sorgente.id).values(cliente_id=destinazione.id))
-    email_note = {c.email.lower() for c in destinazione.contatti if c.email}
-    for contatto in list(sorgente.contatti):
-        sorgente.contatti.remove(contatto)  # altrimenti la cancellazione del cliente se lo porta via
-        if contatto.email and contatto.email.lower() in email_note:
-            session.delete(contatto)
-        else:
-            destinazione.contatti.append(contatto)
-    destinazione.domini = list(dict.fromkeys([*(destinazione.domini or []), *(sorgente.domini or [])]))
-    destinazione.alias = list(dict.fromkeys([*(destinazione.alias or []), sorgente.nome, *(sorgente.alias or [])]))
-    for campo in ("partita_iva", "codice_fiscale", "indirizzo", "citta", "telefono", "email", "pec", "codice_oracle", "codice_vte"):
-        if not getattr(destinazione, campo) and getattr(sorgente, campo):
-            setattr(destinazione, campo, getattr(sorgente, campo))
-    if destinazione.team_id is None:
-        destinazione.team_id = sorgente.team_id
-    session.flush()
-    session.expire(destinazione, ["pratiche"])
-    session.expire(sorgente, ["pratiche"])
-    session.delete(sorgente)
-    session.flush()
 
 
 def _aggiungi_alias(cliente: Cliente, nome: str) -> bool:

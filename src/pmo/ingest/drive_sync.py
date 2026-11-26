@@ -12,7 +12,7 @@ from pmo.config import Settings, get_settings
 from pmo.connectors.drive import DriveClient, FileDrive
 from pmo.connectors.google_oauth import credentials_per_account
 from pmo.db.base import utcnow
-from pmo.db.models import Account, Documento, StatoMessaggio, SyncRun, WatchedFolder
+from pmo.db.models import Account, Documento, StatoMessaggio, StatoPratica, SyncRun, WatchedFolder
 from pmo.ingest.catalogo import Catalogo, carica_catalogo
 from pmo.ingest.classifier import Classificatore, ErroreClassificazione, crea_classificatore
 from pmo.ingest.linker import collega_documento
@@ -120,8 +120,11 @@ def sincronizza_drive(
     return run
 
 
-def _prompt_documenti(account: Account, documenti: list[Documento]) -> str:
-    parti = [f"Casella/Drive analizzato: {account.email}", f"Data odierna: {datetime.now(UTC).date().isoformat()}", f"\nDocumenti da classificare ({len(documenti)}):"]
+def _prompt_documenti(account: Account, documenti: list[Documento], candidate: str = "") -> str:
+    parti = [f"Casella/Drive analizzato: {account.email}", f"Data odierna: {datetime.now(UTC).date().isoformat()}"]
+    if candidate:
+        parti.append(candidate)
+    parti.append(f"\nDocumenti da classificare ({len(documenti)}):")
     for d in documenti:
         pre = f"\nGià collegato alla pratica {d.pratica.codice}: indica collegamento 'esistente'." if d.pratica_id and d.pratica else ""
         parti.append(
@@ -130,6 +133,27 @@ def _prompt_documenti(account: Account, documenti: list[Documento]) -> str:
             f"Estratto:\n{d.estratto or '(nessun testo estraibile)'}"
         )
     return "\n".join(parti)
+
+
+def _preseleziona(catalogo: Catalogo, gruppo: list[Documento]) -> str:
+    """Collega per riferimento i documenti che ne citano uno univoco; restituisce le candidate del gruppo."""
+    from pmo.ingest.preselezione import Candidate
+
+    insieme = Candidate()
+    for d in gruppo:
+        testo = f"{d.percorso}\n{d.nome}\n{d.estratto or ''}"
+        cand = catalogo.candidate(testo, [])
+        if not d.pratica_id and cand.univoca is not None and cand.univoca.pratica.stato != StatoPratica.ANNULLATA:
+            d.pratica_id = cand.univoca.pratica.id
+            d.pratica = cand.univoca.pratica
+            d.link_origine = "riferimento"
+        for pr in cand.pratiche:
+            for motivo in cand.motivi.get(pr.id) or [None]:
+                insieme.aggiungi(pr, motivo)
+    if all(d.pratica_id for d in gruppo):
+        return ""
+    insieme.pratiche = insieme.pratiche[:60]
+    return catalogo.testo_candidate(insieme)
 
 
 def classifica_documenti(
@@ -160,7 +184,8 @@ def classifica_documenti(
         gruppo = in_attesa[i : i + DOCUMENTI_PER_CHIAMATA]
         contatori["documenti"] += len(gruppo)
         try:
-            risultato = classificatore.classifica_documenti(catalogo_testo, _prompt_documenti(account, gruppo))
+            candidate = _preseleziona(catalogo, gruppo)
+            risultato = classificatore.classifica_documenti(catalogo_testo, _prompt_documenti(account, gruppo, candidate))
         except ErroreClassificazione as exc:
             contatori["errori"] += 1
             run.errori = [*run.errori, str(exc)]

@@ -29,6 +29,7 @@ from pmo.ingest.classifier import (
     RisultatoMessaggio,
 )
 from pmo.services import pratiche as svc
+from pmo.services.clienti import osserva_dominio
 from pmo.services.pratiche import normalizza_nome
 
 log = logging.getLogger(__name__)
@@ -274,6 +275,9 @@ def collega_messaggio(
         riferimenti=riferimenti,
         settings=settings,
     )
+    if sicuro and pratica.stato_verifica == StatoVerifica.CONFERMATO:
+        # collegamento certo a una commessa confermata: il dominio esterno diventa una proposta per il cliente
+        osserva_dominio(session, messaggio, pratica.cliente, catalogo.domini_interni)
     if sicuro and riferimenti and pratica.stato_verifica == StatoVerifica.CONFERMATO:
         nuovi = dict(pratica.riferimenti or {})
         for k, v in riferimenti.items():

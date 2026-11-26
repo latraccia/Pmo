@@ -170,6 +170,8 @@ def test_catalogo_contiene_pratiche_e_clienti(db, settings):
     svc.crea_pratica(db, "Portali regionali", stato=StatoPratica.SVILUPPO)
     catalogo = carica_catalogo(db, settings)
     testo = catalogo.testo_prompt()
-    assert "Regione Basilicata" in testo and "Portali regionali" in testo
+    # il catalogo fisso (in cache) ha clienti e prodotti; le pratiche arrivano come candidate di ogni thread
+    assert "Regione Basilicata" in testo and "Portali regionali" in testo  # elenco compatto, in cache
+    assert "Portali regionali" in catalogo.testo_candidate(catalogo.candidate("Portali regionali", ["mario@regione.basilicata.it"]))
     assert catalogo.cliente_per_dominio("mario@regione.basilicata.it").nome == "Regione Basilicata"
     assert catalogo.e_interno("x@latraccia.it") and not catalogo.e_interno("x@gmail.com")

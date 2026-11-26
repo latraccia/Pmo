@@ -68,7 +68,7 @@ def pratica_del_thread(session: Session, account_id: int, thread_id: str) -> Pra
         .order_by(Messaggio.data.desc())
     ).all()
     for m in righe:
-        if m.link_origine in ("tag", "thread", "manuale") or (
+        if m.link_origine in ("tag", "thread", "manuale", "riferimento") or (
             m.link_origine == "ai" and m.stato == StatoMessaggio.CLASSIFICATO
         ):
             if m.pratica and m.pratica.stato != StatoPratica.ANNULLATA:
@@ -284,8 +284,12 @@ def _contesto_thread(session: Session, account: Account, thread_id: str, esclusi
     return "\n".join(righe)
 
 
-def _prompt_thread(session: Session, account: Account, messaggi: list[Messaggio], pratica_prelinkata: Pratica | None) -> str:
+def _prompt_thread(
+    session: Session, account: Account, messaggi: list[Messaggio], pratica_prelinkata: Pratica | None, candidate: str = ""
+) -> str:
     parti: list[str] = [f"Casella analizzata: {account.email}", f"Data odierna: {datetime.now(UTC).date().isoformat()}"]
+    if candidate and pratica_prelinkata is None:
+        parti.append(candidate)
     if pratica_prelinkata is not None:
         parti.append(
             f"Questo thread è già collegato alla pratica {pratica_prelinkata.codice} "
@@ -307,6 +311,21 @@ def _prompt_thread(session: Session, account: Account, messaggi: list[Messaggio]
         if m.attachments_text:
             parti.append(f"\n{m.attachments_text}")
     return "\n".join(parti)
+
+
+def _preseleziona(catalogo: Catalogo, messaggi: list[Messaggio]) -> tuple[Pratica | None, str]:
+    """Le commesse candidate del thread; se un riferimento forte porta a una sola commessa, il thread si collega lì."""
+    testo = "\n".join(f"{m.subject}\n{m.body_text}\n{m.attachments_text or ''}" for m in messaggi)
+    indirizzi = [e for m in messaggi for e in [m.from_email, *(m.to_emails or []), *(m.cc_emails or [])]]
+    cand = catalogo.candidate(testo, indirizzi)
+    univoca = cand.univoca.pratica if cand.univoca else None
+    if univoca is not None and univoca.stato != StatoPratica.ANNULLATA:
+        for m in messaggi:
+            m.pratica_id = univoca.id
+            m.pratica = univoca
+            m.link_origine = "riferimento"
+        return univoca, ""
+    return None, catalogo.testo_candidate(cand)
 
 
 def classifica_messaggi(
@@ -343,7 +362,11 @@ def classifica_messaggi(
         contatori["thread"] += 1
         contatori["messaggi"] += len(messaggi)
         prelinkata = next((m.pratica for m in messaggi if m.pratica_id and m.pratica), None)
-        prompt = _prompt_thread(session, account, messaggi, prelinkata)
+        candidate = ""
+        if prelinkata is None:
+            prelinkata, candidate = _preseleziona(catalogo, messaggi)
+            contatori["per_riferimento"] = contatori.get("per_riferimento", 0) + (prelinkata is not None)
+        prompt = _prompt_thread(session, account, messaggi, prelinkata, candidate)
         try:
             risultato = classificatore.classifica_thread(catalogo_testo, prompt)
         except ErroreClassificazione as exc:

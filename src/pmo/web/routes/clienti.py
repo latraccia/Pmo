@@ -11,9 +11,29 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from pmo.db.models import STATI_TERMINALI, Cliente, ContattoCliente, Pratica, StatoVerifica, Team, User
-from pmo.permessi import Azione, filtra_pratiche
-from pmo.web.deps import flash, get_db, pagina_per, redirect, render, richiede, utente_corrente, verifica_csrf
+from pmo.db.models import (
+    STATI_TERMINALI,
+    Cliente,
+    ContattoCliente,
+    DominioOsservato,
+    Pratica,
+    StatoVerifica,
+    Team,
+    User,
+)
+from pmo.permessi import Azione, filtra_pratiche, puo
+from pmo.services import clienti as svc
+from pmo.web.deps import (
+    flash,
+    get_db,
+    pagina_per,
+    redirect,
+    render,
+    richiede,
+    ritorno_sicuro,
+    utente_corrente,
+    verifica_csrf,
+)
 
 router = APIRouter()
 
@@ -22,6 +42,7 @@ TIPI_CLIENTE: list[tuple[str, str]] = [
     ("sanita", "Sanità"),
     ("pa", "Pubblica amministrazione"),
     ("partner", "Partner"),
+    ("interno", "Interno (La Traccia)"),
     ("altro", "Altro"),
 ]
 CAMPI_ANAGRAFICA = (
@@ -35,6 +56,7 @@ CAMPI_ANAGRAFICA = (
     "pec",
     "codice_oracle",
     "codice_vte",
+    "codice_sdi",
 )
 gestione_clienti = richiede(Azione.GESTIRE_CLIENTI)
 
@@ -90,6 +112,7 @@ def elenco(request: Request, q: str = "", tutti: int = 0, session: Session = Dep
             ).group_by(Pratica.cliente_id)
         ).all()
     )
+    gestisce = puo(utente, Azione.GESTIRE_CLIENTI)
     return render(
         request,
         "clienti/elenco.html",
@@ -97,6 +120,8 @@ def elenco(request: Request, q: str = "", tutti: int = 0, session: Session = Dep
         clienti=clienti,
         pagina=pagina,
         attive=attive,
+        doppioni=svc.possibili_doppioni(session) if gestisce and not q else [],
+        domini_proposti=svc.domini_proposti(session) if gestisce and not q else [],
         filtri={"q": q, "tutti": tutti},
         tipi_cliente=TIPI_CLIENTE,
     )
@@ -112,6 +137,7 @@ def dettaglio(request: Request, cliente_id: int, session: Session = Depends(get_
         .order_by(Pratica.ultimo_evento_at.desc().nullslast(), Pratica.id.desc())
         .limit(200)
     ).all()
+    altri = list(session.scalars(select(Cliente).where(Cliente.attivo.is_(True)).order_by(Cliente.nome)).all())
     return render(
         request,
         "clienti/dettaglio.html",
@@ -119,6 +145,9 @@ def dettaglio(request: Request, cliente_id: int, session: Session = Depends(get_
         cliente=cliente,
         pratiche=pratiche,
         tipi_cliente=TIPI_CLIENTE,
+        doppioni=svc.doppioni_di(cliente, altri),
+        altri_clienti=[c for c in altri if c.id != cliente.id],
+        domini_proposti=svc.domini_proposti(session, cliente.id),
         teams=session.scalars(select(Team).where(Team.attivo.is_(True)).order_by(Team.nome)).all(),
     )
 
@@ -162,6 +191,7 @@ def modifica(
     pec: str = Form(""),
     codice_oracle: str = Form(""),
     codice_vte: str = Form(""),
+    codice_sdi: str = Form(""),
     team_id: str = Form(""),
     note: str = Form(""),
     attivo: str = Form(""),
@@ -183,6 +213,7 @@ def modifica(
         "pec": pec,
         "codice_oracle": codice_oracle,
         "codice_vte": codice_vte,
+        "codice_sdi": codice_sdi.upper(),
     }
     cliente.nome = nome[:255]
     cliente.alias = _elenco(alias)
@@ -201,6 +232,47 @@ def modifica(
         return redirect(f"/clienti/{cliente_id}")
     flash(request, f"Cliente '{cliente.nome}' salvato.")
     return redirect(f"/clienti/{cliente.id}")
+
+
+@router.post("/clienti/{cliente_id}/unisci", dependencies=[Depends(verifica_csrf)])
+def unisci(
+    request: Request,
+    cliente_id: int,
+    destinazione_id: str = Form(""),
+    session: Session = Depends(get_db, scope="function"),
+    utente: User = Depends(gestione_clienti),
+):
+    """Il cliente della pagina confluisce in quello scelto, che resta con il suo nome."""
+    sorgente = _carica(session, cliente_id)
+    destinazione = session.get(Cliente, int(destinazione_id)) if destinazione_id.strip().isdigit() else None
+    if destinazione is None or destinazione.id == sorgente.id:
+        flash(request, "Scegli il cliente in cui unire questo.", "errore")
+        return redirect(f"/clienti/{cliente_id}")
+    nome, commesse = sorgente.nome, len(sorgente.pratiche)
+    svc.unisci_clienti(session, sorgente, destinazione, utente)
+    flash(request, f"«{nome}» unito in «{destinazione.nome}»: {commesse} commesse spostate, il vecchio nome resta come alias.")
+    return redirect(f"/clienti/{destinazione.id}")
+
+
+@router.post("/clienti/domini/{osservazione_id}/{azione}", dependencies=[Depends(verifica_csrf)])
+def decidi_dominio(
+    request: Request,
+    osservazione_id: int,
+    azione: str,
+    ritorno: str = Form("/clienti"),
+    session: Session = Depends(get_db, scope="function"),
+    utente: User = Depends(gestione_clienti),
+):
+    oss = session.get(DominioOsservato, osservazione_id)
+    if oss is None or azione not in ("conferma", "scarta"):
+        raise HTTPException(status_code=404)
+    if azione == "conferma":
+        svc.conferma_dominio(session, oss)
+        flash(request, f"Dominio {oss.dominio} aggiunto a «{oss.cliente.nome}».")
+    else:
+        svc.scarta_dominio(session, oss)
+        flash(request, f"Dominio {oss.dominio} scartato per «{oss.cliente.nome}».")
+    return redirect(ritorno_sicuro(ritorno, "/clienti"))
 
 
 @router.post("/clienti/{cliente_id}/contatti", dependencies=[Depends(verifica_csrf)])

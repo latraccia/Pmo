@@ -37,6 +37,7 @@ from pmo.db.models import (
     StatoRevisione,
     StatoVerifica,
 )
+from pmo.services import clienti as clienti_svc
 from pmo.services import ordini as ordini_svc
 from pmo.services.verifica_ordini import _euro, verifica_ordine
 
@@ -266,6 +267,13 @@ def applica_risultato(session: Session, estrazione: Estrazione, risultato: dict)
     if risultato.get("tipo") not in (atteso, None):
         _saltata(estrazione, f"Il documento non sembra {'un ordine' if atteso == 'ordine' else 'un offerta'}: righe non applicate.")
         return
+    # I dati del cliente letti nel documento completano l'anagrafica (solo i campi vuoti), anche se le righe poi non
+    # si applicano; le differenze restano tra gli avvisi della lettura.
+    cliente = destinazione.offerta.cliente if isinstance(destinazione, RevisioneOfferta) and destinazione.offerta.cliente else estrazione.pratica.cliente
+    avvisi_cliente = clienti_svc.completa_anagrafica(session, cliente, risultato.get("cliente"))
+    if avvisi_cliente:
+        risultato = {**risultato, "avvisi": [*avvisi, *avvisi_cliente]}
+        estrazione.risultato = risultato
     righe_lette = [r for r in risultato.get("righe") or [] if r.get("descrizione") or r.get("codice")]
     if not righe_lette:
         _saltata(estrazione, "Nel documento non ci sono righe da leggere.")

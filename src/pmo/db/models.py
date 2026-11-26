@@ -345,6 +345,7 @@ class Cliente(Base):
     pec: Mapped[str] = mapped_column(String(255), default="")
     codice_oracle: Mapped[str] = mapped_column(String(50), default="")  # codice nel gestionale aziendale
     codice_vte: Mapped[str] = mapped_column(String(50), default="")  # identificativo nel CRM VTE
+    codice_sdi: Mapped[str] = mapped_column(String(10), default="", server_default="")  # codice destinatario fatture
     team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"))  # team di riferimento
     note: Mapped[str] = mapped_column(Text, default="")
     attivo: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -355,6 +356,24 @@ class Cliente(Base):
     contatti: Mapped[list[ContattoCliente]] = relationship(
         back_populates="cliente", cascade="all, delete-orphan", order_by="ContattoCliente.nome"
     )
+
+
+class DominioOsservato(Base):
+    """Un dominio email visto su mail collegate con certezza alle commesse di un cliente: una proposta da confermare
+    (diventa uno dei domini del cliente) o da scartare. Lo stesso dominio su più clienti è di un partner."""
+
+    __tablename__ = "domini_osservati"
+    __table_args__ = (UniqueConstraint("dominio", "cliente_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dominio: Mapped[str] = mapped_column(String(255), index=True)
+    cliente_id: Mapped[int] = mapped_column(ForeignKey("clienti.id", ondelete="CASCADE"), index=True)
+    conteggio: Mapped[int] = mapped_column(Integer, default=0)
+    stato: Mapped[str] = mapped_column(String(16), default="proposto", index=True)  # proposto | confermato | scartato
+    created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
+    ultimo_at: Mapped[datetime | None] = mapped_column(TZDateTime)
+
+    cliente: Mapped[Cliente] = relationship()
 
 
 class ContattoCliente(Base):

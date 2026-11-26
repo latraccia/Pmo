@@ -51,6 +51,7 @@
         {{ campo("pec", "PEC", cliente.pec, tipo="email") }}
         {{ campo("codice_oracle", "Codice nel gestionale (Oracle)", cliente.codice_oracle) }}
         {{ campo("codice_vte", "Codice nel CRM (VTE)", cliente.codice_vte) }}
+        {{ campo("codice_sdi", "Codice SDI", cliente.codice_sdi, aiuto="Codice destinatario per le fatture") }}
         {% call selezione("team_id", "Team di riferimento") %}<option value="">Nessuno</option>{% for t in teams %}<option value="{{ t.id }}" {{ 'selected' if cliente.team_id == t.id }}>{{ t.nome }}</option>{% endfor %}{% endcall %}
       </div>
       <div class="pmo-grid">
@@ -64,13 +65,52 @@
   </form>
   {% else %}
   <div class="tr-datatable">
-    {% for etichetta, valore in [('Ragione sociale', cliente.ragione_sociale), ('Partita IVA', cliente.partita_iva), ('Codice fiscale', cliente.codice_fiscale), ('Indirizzo', cliente.indirizzo), ('Città', cliente.citta), ('Telefono', cliente.telefono), ('Email', cliente.email), ('PEC', cliente.pec), ('Alias', cliente.alias | join(', ')), ('Domini email', cliente.domini | join(', '))] %}
+    {% for etichetta, valore in [('Ragione sociale', cliente.ragione_sociale), ('Partita IVA', cliente.partita_iva), ('Codice fiscale', cliente.codice_fiscale), ('Indirizzo', cliente.indirizzo), ('Città', cliente.citta), ('Telefono', cliente.telefono), ('Email', cliente.email), ('PEC', cliente.pec), ('Codice SDI', cliente.codice_sdi), ('Alias', cliente.alias | join(', ')), ('Domini email', cliente.domini | join(', '))] %}
     <div class="tr-datatable__row"><span class="tr-datatable__label">{{ etichetta }}</span><span class="tr-datatable__value">{{ valore or '-' }}</span></div>
     {% endfor %}
   </div>
   {% if cliente.note %}<p class="tr-body pmo-text pmo-mt-5">{{ cliente.note }}</p>{% endif %}
   {% endif %}
 </section>
+
+{% if modificabile %}
+<section class="tr-card pmo-section" id="unione" aria-labelledby="t-unione">
+  <div class="tr-card__head"><h2 class="tr-card__title" id="t-unione">Domini e <em>doppioni</em></h2></div>
+  {% if domini_proposti %}
+  <p class="tr-mono tr-mono--muted">Domini email da confermare</p>
+  <ul class="pmo-lista-decisioni">
+  {% for p in domini_proposti %}{% set o = p.osservazione %}
+    <li>
+      <p><strong>{{ o.dominio }}</strong> <span class="pmo-small pmo-muted">· {{ o.conteggio }} {{ 'mail collegata' if o.conteggio == 1 else 'mail collegate' }}</span>{% if p.altri_clienti %} <span class="tr-status tr-status--warning">visto anche su altri clienti: probabile partner</span>{% endif %}</p>
+      <div class="tr-btn-group">
+        <form method="post" action="/clienti/domini/{{ o.id }}/conferma">{{ csrf() }}<input type="hidden" name="ritorno" value="/clienti/{{ cliente.id }}"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Conferma</button></form>
+        <form method="post" action="/clienti/domini/{{ o.id }}/scarta">{{ csrf() }}<input type="hidden" name="ritorno" value="/clienti/{{ cliente.id }}"><button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit">Scarta</button></form>
+      </div>
+    </li>
+  {% endfor %}
+  </ul>
+  {% endif %}
+  {% if doppioni %}
+  <p class="tr-mono tr-mono--muted pmo-mt-5">Possibili doppioni</p>
+  <ul class="pmo-lista-decisioni">
+  {% for d in doppioni %}
+    <li><p><a href="/clienti/{{ d.b.id }}">{{ d.b.nome }}</a> <span class="pmo-small pmo-muted">· {{ d.motivo }}</span></p></li>
+  {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="/clienti/{{ cliente.id }}/unisci" class="pmo-mt-5" data-conferma="Unire «{{ cliente.nome }}» nel cliente scelto? Commesse, offerte, referenti e domini passano a quello; «{{ cliente.nome }}» resta come alias e questa scheda viene eliminata.">
+    {{ csrf() }}
+    <div class="pmo-grid">
+      {% call selezione("destinazione_id", "Unisci questo cliente in…", aiuto="Il cliente scelto resta con il suo nome") %}
+        <option value="">Scegli il cliente</option>
+        {% if doppioni %}<optgroup label="Possibili doppioni">{% for d in doppioni %}<option value="{{ d.b.id }}">{{ d.b.nome }}</option>{% endfor %}</optgroup>{% endif %}
+        <optgroup label="Tutti i clienti">{% for c in altri_clienti %}<option value="{{ c.id }}">{{ c.nome }}</option>{% endfor %}</optgroup>
+      {% endcall %}
+    </div>
+    <div class="tr-card__foot"><button class="tr-btn tr-btn--secondary" type="submit"><span>Unisci</span></button></div>
+  </form>
+</section>
+{% endif %}
 
 <section class="tr-card pmo-section" id="contatti" aria-labelledby="t-contatti">
   <div class="tr-card__head">
