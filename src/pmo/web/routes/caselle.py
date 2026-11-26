@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from pmo.config import get_settings
-from pmo.connectors.drive import DriveClient, estrai_folder_id
+from pmo.connectors.drive import FOLDER_MIME, DriveClient, PercorsoNonTrovato, estrai_folder_id
 from pmo.connectors.gmail import GmailClient
 from pmo.connectors.google_oauth import (
     GoogleNonConfigurato,
@@ -146,14 +146,22 @@ def modifica(
 @router.post("/caselle/{account_id}/cartelle", dependencies=[Depends(verifica_csrf)])
 def aggiungi_cartella(request: Request, account_id: int, cartella: str = Form(...), ricorsivo: str = Form("1"), session: Session = Depends(get_db, scope="function"), utente: User = Depends(utente_corrente)):
     account = _carica(session, account_id, utente, modifica=True)
-    folder_id = estrai_folder_id(cartella)
-    if not folder_id:
-        flash(request, "Indicare l'ID o l'URL della cartella.", "errore")
+    if not cartella.strip():
+        flash(request, "Indica il link, l'ID o il percorso su G: della cartella.", "errore")
         return redirect("/caselle")
     try:
-        meta = DriveClient(credentials_per_account(account)).get_file(folder_id)
+        drive = DriveClient(credentials_per_account(account))
+        folder_id = drive.cartella_da_percorso(cartella) or estrai_folder_id(cartella)
+        meta = drive.get_file(folder_id)
+    except PercorsoNonTrovato as exc:
+        flash(request, f"Cartella non trovata su Drive: {exc}", "errore")
+        return redirect("/caselle")
     except Exception as exc:  # noqa: BLE001
-        flash(request, f"Cartella non accessibile: {exc}", "errore")
+        log.warning("Cartella %r non accessibile: %s", cartella, exc)
+        flash(request, "Cartella non accessibile: controlla il link e che la casella possa aprirla su Drive.", "errore")
+        return redirect("/caselle")
+    if meta.get("mimeType") != FOLDER_MIME:
+        flash(request, f"«{meta.get('name')}» è un file, non una cartella.", "errore")
         return redirect("/caselle")
     esistente = session.scalar(select(WatchedFolder).where(WatchedFolder.account_id == account.id, WatchedFolder.drive_folder_id == folder_id))
     if esistente is not None:

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_ds.html" import eyebrow, campo, selezione, spunta, fase, gravita, da_confermare, paginazione, csrf, scelta_fase with context %}
+{% from "_ds.html" import eyebrow, campo, selezione, spunta, fase, priorita, gravita, da_confermare, paginazione, csrf, scelta_fase with context %}
 {% block titolo %}Commesse · {{ app_name }}{% endblock %}
 {% block contenuto %}
 {#- L'indirizzo di questa pagina con i suoi filtri: il cambio di fase di una scheda torna qui. -#}
 {%- set ritorno = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') -%}
-{%- set filtrato = filtri.q or filtri.stato or filtri.cliente_id or filtri.prodotto_id or filtri.tipo or filtri.responsabile_id or filtri.team_id or filtri.verifica or filtri.tutte or filtri.azione -%}
+{%- set filtrato = filtri.q or filtri.stato or filtri.cliente_id or filtri.prodotto_id or filtri.tipo or filtri.priorita or filtri.ordina or filtri.responsabile_id or filtri.team_id or filtri.verifica or filtri.tutte or filtri.azione -%}
 {#- Il numero che riassume la pagina la apre; il testo e i filtri gli stanno accanto. -#}
 {#- La testata della pagina sta sul suo piano bianco, come ogni blocco di contenuto. -#}
 <div class="tr-panel">
@@ -58,6 +58,14 @@
             <option value="">Tutti</option>
             {% for k, v in tipi.items() %}<option value="{{ k }}" {{ 'selected' if filtri.tipo == k }}>{{ v }}</option>{% endfor %}
           {% endcall %}
+          {% call selezione("priorita", "Priorità") %}
+            <option value="">Tutte</option>
+            {% for k, v in livelli_priorita.items() %}<option value="{{ k }}" {{ 'selected' if filtri.priorita == k }}>{{ k | upper }} · {{ v }}</option>{% endfor %}
+          {% endcall %}
+          {% call selezione("ordina", "Ordina per") %}
+            <option value="">Ultima attività</option>
+            <option value="priorita" {{ 'selected' if filtri.ordina == 'priorita' }}>Priorità, poi data di inizio</option>
+          {% endcall %}
           {% call selezione("prodotto_id", "Prodotto") %}
             <option value="">Tutti</option>
             {% for p in prodotti %}<option value="{{ p.id }}" {{ 'selected' if filtri.prodotto_id == p.id }}>{{ p.nome }}</option>{% endfor %}
@@ -108,7 +116,7 @@
       <div class="tr-card__head tr-card__head--bare">
         <div>
           <h2 class="tr-card__title"><a class="pmo-scheda__link" href="/pratiche/{{ p.id }}">{{ p.titolo }}</a></h2>
-          <p class="tr-card__sub">{% if p.tipo == 'manutenzione' %}Manutenzione · {% endif %}{{ p.cliente.nome if p.cliente else 'Cliente da indicare' }}{% if p.prodotto %} · {{ p.prodotto.nome }}{% endif %}</p>
+          <p class="tr-card__sub">{{ priorita(p) }} {% if p.tipo == 'manutenzione' and p.priorita != 'p5' %}Manutenzione · {% endif %}{{ p.cliente.nome if p.cliente else 'Cliente da indicare' }}{% if p.prodotto %} · {{ p.prodotto.nome }}{% endif %}</p>
         </div>
       </div>
       <div class="pmo-scheda__body">
@@ -140,7 +148,6 @@
             <div class="pmo-scheda__stati">
               {{ fase(p.stato) }}
               {% if p.stato_verifica == 'proposto' %}{{ da_confermare("Proposta IA") }}{% endif %}
-              {% if p.priorita == 'alta' %}<span class="tr-chip">Priorità alta</span>{% endif %}
               {% if aperti %}{{ gravita(aperti[0].gravita) }}{% endif %}
               {% set urgente = scadenze.get(p.id) %}
               {% if urgente %}

@@ -1,0 +1,37 @@
+{#- Righe della finestra «Scegli la commessa» (routes/scelta.py): un radio per commessa, con i dati per riconoscerla.
+    Il valore è il codice, che il modulo della finestra invia alla rotta dell'azione. -#}
+{%- macro voce(v) -%}
+{%- set p = v.pratica -%}
+<label class="pmo-scelta__voce">
+  <input class="pmo-scelta__radio" type="radio" name="codice" value="{{ p.codice }}" data-titolo="{{ p.titolo }}" data-proposta="{{ '1' if p.stato_verifica == 'proposto' else '0' }}">
+  <span class="pmo-scelta__corpo">
+    <span class="pmo-scelta__testa">
+      <span class="pmo-scelta__codice">{{ p.codice }}</span>
+      <span class="pmo-scelta__titolo">{{ p.titolo }}</span>
+    </span>
+    <span class="pmo-scelta__stati">
+      {% if p.stato_verifica == 'proposto' %}<span class="tr-status tr-status--warning">Proposta</span>{% else %}<span class="tr-status tr-status--success">Confermata</span>{% endif %}
+      <span class="tr-chip">{{ p.stato | stato }}</span>
+      {% for m in v.etichette_motivi %}<span class="tr-chip pmo-scelta__motivo">{{ m }}</span>{% endfor %}
+    </span>
+    <span class="pmo-dato pmo-scelta__dati">
+      {{ p.cliente.nome if p.cliente else 'Cliente da indicare' }} · {{ p.etichetta_tipo }} · {{ v.mail }} mail · {{ v.eventi }} eventi
+      {%- if p.ultimo_evento_at %} · ultima attività {{ p.ultimo_evento_at | data }}{% endif %}
+      {%- if p.responsabile %} · {{ p.responsabile.nome or p.responsabile.email }}{% endif %}
+    </span>
+    {% if v.ultime_mail %}<span class="pmo-small pmo-scelta__mail">{% for o in v.ultime_mail %}«{{ o | truncate(90) }}»{{ ' · ' if not loop.last }}{% endfor %}</span>{% endif %}
+  </span>
+</label>
+{%- endmacro -%}
+
+{% if suggerite %}
+<p class="pmo-scelta__gruppo tr-mono tr-mono--muted">Suggerite</p>
+{% for v in suggerite %}{{ voce(v) }}{% endfor %}
+{% endif %}
+{% if altre %}
+<p class="pmo-scelta__gruppo tr-mono tr-mono--muted">{{ 'Altre commesse' if suggerite else ('Risultati' if q else 'Commesse più recenti') }}</p>
+{% for v in altre %}{{ voce(v) }}{% endfor %}
+{% endif %}
+{% if not suggerite and not altre %}
+<p class="tr-card__empty">{% if q %}Nessuna commessa trovata per «{{ q }}». Prova con un'altra parola, o includi le proposte e le chiuse.{% else %}Nessuna commessa da scegliere.{% endif %}</p>
+{% endif %}

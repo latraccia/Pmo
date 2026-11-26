@@ -230,6 +230,54 @@ def estrai_prova(
     _stampa({"modello": estrattore.modello, "token": estrattore.uso.to_dict(), "risultato": risultato})
 
 
+@app.command("importa-ordini")
+def importa_ordini(
+    file: Path = typer.Argument(..., help="Export CSV degli ordini aperti dal gestionale"),
+    storico: Path | None = typer.Option(None, help="Export CSV di tutti gli ordini, per riconoscere i clienti rinominati"),
+    decisioni: Path | None = typer.Option(None, help="File delle unioni di clienti (default: data/import/decisioni_clienti.csv)"),
+    team: str | None = typer.Option(None, help="Team a cui assegnare le commesse importate"),
+    scrivi: bool = typer.Option(False, "--scrivi", help="Scrive nel database (senza, è una prova a vuoto)"),
+) -> None:
+    """Crea una commessa per ogni ordine aperto del gestionale. Senza --scrivi è una prova a vuoto: stampa il resoconto
+    e aggiorna il file delle decisioni (unioni di clienti da confermare con «si»), senza toccare il database."""
+    _logging()
+    from pmo.db.models import Cliente, Team
+    from pmo.db.session import session_scope
+    from pmo.services import import_ordini as imp
+
+    percorso_decisioni = decisioni or _radice_progetto() / "data" / "import" / "decisioni_clienti.csv"
+    try:
+        aperti = imp.leggi_csv(file)
+        righe_storico = imp.leggi_csv(storico) if storico else None
+    except (OSError, imp.ErroreImport) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    with session_scope() as session:
+        clienti_pmo = list(session.scalars(select(Cliente.nome).order_by(Cliente.nome)).all())
+        an = imp.analizza(aperti, righe_storico, clienti_pmo)
+        elenco = imp.unisci_decisioni(imp.leggi_decisioni(percorso_decisioni), an.proposte)
+        imp.scrivi_decisioni(percorso_decisioni, elenco)
+        typer.echo(imp.resoconto(an, elenco, clienti_pmo))
+        typer.echo(f"\nFile delle decisioni: {percorso_decisioni}")
+        if not scrivi:
+            typer.echo("Prova a vuoto: nel database non è stato scritto nulla. Rilancia con --scrivi per importare.")
+            return
+        team_id = None
+        if team:
+            t = session.scalar(select(Team).where(Team.nome == team))
+            if t is None:
+                raise typer.BadParameter(f"Team «{team}» non trovato")
+            team_id = t.id
+        esito = imp.esegui(session, an, elenco, team_id=team_id)
+    _stampa({
+        "commesse_create": esito.commesse_create,
+        "commesse_aggiornate": esito.commesse_aggiornate,
+        "clienti_creati": esito.clienti_creati,
+        "clienti_uniti": esito.clienti_uniti,
+        "alias_aggiunti": esito.alias_aggiunti,
+        "ordini_con_cliente_indicato": esito.ordini_cliente_cambiato,
+    })
+
+
 @app.command()
 def regole() -> None:
     """Valuta le regole di sollecito su tutte le pratiche."""

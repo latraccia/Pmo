@@ -77,6 +77,27 @@ def _to_file(raw: dict[str, Any], percorso: str) -> FileDrive:
     )
 
 
+_PERCORSO_RE = re.compile(r"^[A-Za-z]:[\\/]+(?P<radice>Drive condivisi|Shared drives|Il mio Drive|My Drive)(?:[\\/]+(?P<resto>.*))?$", re.IGNORECASE)
+
+
+class PercorsoNonTrovato(LookupError):
+    """Un percorso del disco di Drive per desktop che non corrisponde a una cartella su Drive."""
+
+
+def parti_percorso(valore: str) -> tuple[str, list[str]] | None:
+    """Un percorso di Drive per desktop (G:\\Drive condivisi\\<drive>\\... oppure G:\\Il mio Drive\\...) diviso in
+    radice ("condivisi" o "mio") e nomi delle cartelle; None se non è un percorso di quel disco."""
+    match = _PERCORSO_RE.match((valore or "").strip().strip('"'))
+    if match is None:
+        return None
+    nomi = [p for p in re.split(r"[\\/]+", match.group("resto") or "") if p and p != "."]
+    return ("condivisi" if match.group("radice").lower() in ("drive condivisi", "shared drives") else "mio"), nomi
+
+
+def _q(testo: str) -> str:
+    return testo.replace("\\", "\\\\").replace("'", "\\'")
+
+
 def estrai_folder_id(valore: str) -> str:
     """Accetta un ID oppure un URL di cartella Drive."""
     valore = (valore or "").strip()
@@ -129,6 +150,42 @@ class DriveClient:
             .execute()
         )
         return resp.get("files", []) or []
+
+    def cartella_da_percorso(self, valore: str) -> str | None:
+        """L'id della cartella indicata con il percorso del disco di Drive per desktop; None se il valore non è un
+        percorso di quel disco. Si scende cartella per cartella per nome, dal Drive condiviso (o da Il mio Drive)."""
+        parti = parti_percorso(valore)
+        if parti is None:
+            return None
+        radice, nomi = parti
+        if radice == "condivisi":
+            if not nomi:
+                raise PercorsoNonTrovato("Indica anche il Drive condiviso e la cartella, non solo «Drive condivisi».")
+            nome_drive, nomi = nomi[0], nomi[1:]
+            drives = self.service.drives().list(q=f"name = '{_q(nome_drive)}'", fields="drives(id,name)", pageSize=10).execute().get("drives") or []
+            if not drives:
+                raise PercorsoNonTrovato(f"Drive condiviso «{nome_drive}» non trovato (o la casella non ne fa parte).")
+            corrente, dove = drives[0]["id"], nome_drive
+        else:
+            corrente, dove = "root", "Il mio Drive"
+        for nome in nomi:
+            figli = (
+                self.service.files()
+                .list(
+                    q=f"'{corrente}' in parents and name = '{_q(nome)}' and mimeType = '{FOLDER_MIME}' and trashed = false",
+                    fields="files(id,name)",
+                    pageSize=10,
+                    supportsAllDrives=True,
+                    includeItemsFromAllDrives=True,
+                )
+                .execute()
+                .get("files")
+                or []
+            )
+            if not figli:
+                raise PercorsoNonTrovato(f"Cartella «{nome}» non trovata in «{dove}».")
+            corrente, dove = figli[0]["id"], nome
+        return corrente
 
     def cartelle_con_nome(self, nome: str) -> list[dict[str, Any]]:
         """Le cartelle con esattamente questo nome, in tutti i Drive (anche condivisi) visibili all'account."""

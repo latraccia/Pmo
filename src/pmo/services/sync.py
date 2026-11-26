@@ -18,6 +18,7 @@ from pmo.ingest.drive_sync import classifica_documenti, sincronizza_drive
 from pmo.ingest.estrazione_righe import elabora_estrazioni
 from pmo.ingest.gmail_sync import classifica_messaggi, sincronizza_gmail
 from pmo.rules.engine import esegui_regole
+from pmo.services.priorita import ricalcola_tutte as ricalcola_priorita
 
 log = logging.getLogger(__name__)
 
@@ -96,5 +97,7 @@ def sincronizza_tutto(settings: Settings | None = None, *, classifica: bool = Tr
 
 def esegui_regole_tutto() -> dict:
     with session_scope() as session:
+        # prima le priorità (le forniture salgono di livello man mano che invecchiano), poi i solleciti
+        priorita = ricalcola_priorita(session)
         run = esegui_regole(session)
-        return dict(run.contatori)
+        return {**dict(run.contatori), "priorita_cambiate": priorita["cambiate"]}

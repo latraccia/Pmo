@@ -144,7 +144,7 @@
         {% if a.id in modificabili %}
         <form method="post" action="/caselle/{{ a.id }}/cartelle" class="pmo-bar">
           {{ csrf() }}
-          {{ campo("cartella", "Cartella", obbligatorio=true, compatto=true, largo=true, segnaposto="https://drive.google.com/drive/folders/…") }}
+          {{ campo("cartella", "Cartella", obbligatorio=true, compatto=true, largo=true, segnaposto="Link di Drive oppure G:\Drive condivisi\…") }}
           {{ spunta("ricorsivo", "Con le sottocartelle", true) }}
           <div class="tr-btn-group"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit" {{ 'disabled' if not a.collegato }}><span class="tr-icon tr-icon--plus" aria-hidden="true"></span><span>Aggiungi</span></button></div>
         </form>

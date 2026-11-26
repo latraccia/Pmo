@@ -82,6 +82,13 @@
     per tutte le fasi, comprese chiusa e annullata. -#}
 {%- macro fase(stato) -%}<span class="tr-chip">{{ stato | stato }}</span>{%- endmacro -%}
 
+{#- Priorita' della commessa: P1-P3 come stato semantico (si devono notare), P4-P5 come chip neutra. -#}
+{%- macro priorita(p) -%}
+{%- set famiglia = {"p1": "danger", "p2": "warning", "p3": "info"}.get(p.priorita) -%}
+{%- set nota = ("Impostata a mano: " ~ p.priorita_motivo) if p.priorita_manuale else "Calcolata in automatico" -%}
+<span class="{{ 'tr-status tr-status--' ~ famiglia if famiglia else 'tr-chip' }}" title="{{ nota }}">{{ p.etichetta_priorita }}</span>
+{%- endmacro -%}
+
 {#- Conformita' di un ordine all'offerta: stato semantico, sempre col testo. -#}
 {%- macro conformita(o) -%}
 {%- set famiglia = "warning" if o.derogato else {"conforme": "success", "scostamenti": "danger", "non_determinabile": "warning"}.get(o.conformita) -%}

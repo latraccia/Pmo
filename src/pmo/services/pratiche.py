@@ -34,6 +34,7 @@ from pmo.db.models import (
 from pmo.services import archivio as archivio_svc
 from pmo.services import estrazioni as estrazioni_svc
 from pmo.services import ordini as ordini_svc
+from pmo.services import priorita as priorita_svc
 from pmo.services.codici import prossimo_codice
 
 log = logging.getLogger(__name__)
@@ -121,7 +122,7 @@ def crea_pratica(
     importo_stima: Decimal | None = None,
     importo_offerta: Decimal | None = None,
     importo_ordine: Decimal | None = None,
-    priorita: str = "media",
+    priorita: str | None = None,
     data_apertura: date | None = None,
     stato_dal: datetime | None = None,
 ) -> Pratica:
@@ -148,9 +149,12 @@ def crea_pratica(
         importo_stima=importo_stima,
         importo_offerta=importo_offerta,
         importo_ordine=importo_ordine,
-        priorita=priorita,
+        priorita=priorita or "p4",
+        priorita_manuale=False,
         data_apertura=data_apertura or date.today(),
     )
+    if priorita is None:
+        priorita_svc.applica_automatica(session, pratica)
     session.add(pratica)
     session.flush()
     aggiungi_evento(

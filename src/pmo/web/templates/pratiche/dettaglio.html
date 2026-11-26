@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_ds.html" import eyebrow, campo, area, selezione, fase, da_confermare, stato_sollecito, sollecito, csrf, tappe, scelta_fase, conformita with context %}
+{% from "_ds.html" import eyebrow, campo, area, selezione, fase, priorita, da_confermare, stato_sollecito, sollecito, csrf, tappe, scelta_fase, conformita with context %}
+{% from "_scelta.html" import scegli_commessa %}
 {%- macro archivia_in(azione) -%}
 <form method="post" action="{{ azione }}" class="pmo-inline">{{ csrf() }}{% call selezione("categoria", "Archivia in", compatto=true) %}{% for k, v in categorie_archivio.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}{% endcall %}<button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit">Archivia</button></form>
 {%- endmacro -%}
@@ -28,6 +29,7 @@
       </p>
       <dl class="tr-facts">
         <div><dt>Fase</dt><dd>{{ pratica.stato | stato }}</dd></div>
+        <div><dt>Priorità</dt><dd>{{ priorita(pratica) }}</dd></div>
         <div><dt>Team</dt><dd>{{ pratica.team.nome if pratica.team else 'Da assegnare' }}</dd></div>
         <div><dt>Ultima attività</dt><dd>{{ pratica.ultimo_evento_at | data }}</dd></div>
         <div><dt>Scadenza</dt><dd>{{ pratica.data_scadenza | data }}</dd></div>
@@ -42,13 +44,16 @@
       <p class="pmo-meta">Responsabile {{ (pratica.responsabile.nome or pratica.responsabile.email) if pratica.responsabile else 'da indicare' }}{% if pratica.sostituto %} · sostituto {{ pratica.sostituto.nome or pratica.sostituto.email }}{% endif %}</p>
       {% if pratica.descrizione %}<div class="tr-intro__prose"><p class="tr-body pmo-text">{{ pratica.descrizione }}</p></div>{% endif %}
       {#- La fase sta gia' nei dati a sinistra e nelle tappe qui sotto; qui solo cio' che non c'e' altrove. -#}
-      {% if pratica.stato not in FASI or pratica.priorita == 'alta' %}
-      <div class="pmo-scheda__stati pmo-mt-5">
-        {% if pratica.stato not in FASI %}{{ fase(pratica.stato) }}{% endif %}
-        {% if pratica.priorita == 'alta' %}<span class="tr-chip">Priorità alta</span>{% endif %}
-      </div>
+      {% if pratica.stato not in FASI %}
+      <div class="pmo-scheda__stati pmo-mt-5">{{ fase(pratica.stato) }}</div>
       {% endif %}
+      {#- Da dove viene la priorità: calcolata, o scelta da qualcuno e perché. -#}
+      <p class="pmo-meta pmo-priorita">
+        {% if pratica.priorita_manuale %}Priorità {{ pratica.priorita | upper }} impostata a mano{% if pratica.priorita_user %} da {{ pratica.priorita_user.nome or pratica.priorita_user.email }}{% endif %}{% if pratica.priorita_at %} il {{ pratica.priorita_at | data }}{% endif %}: «{{ pratica.priorita_motivo }}»
+        {% else %}Priorità {{ pratica.priorita | upper }} calcolata in automatico{% if pratica.tipo == 'manutenzione' %} (manutenzione){% else %} dalla data di inizio{% endif %}{% endif %}
+      </p>
       <div class="tr-btn-group">
+        {% if puo(utente, 'cambiare_priorita') %}<button class="tr-btn tr-btn--secondary" type="button" data-apri="pmo-priorita"><span class="tr-icon tr-icon--edit" aria-hidden="true"></span><span>Cambia priorità</span></button>{% endif %}
         <button class="tr-btn tr-btn--secondary" type="button" data-copia="{{ pratica.tag }} {{ pratica.titolo }}"><span class="tr-icon tr-icon--copy" aria-hidden="true"></span><span>Copia oggetto mail</span></button>
         {% if pratica.drive_folder_url %}<a class="tr-btn tr-btn--quiet" href="{{ pratica.drive_folder_url }}" target="_blank" rel="noopener"><span class="tr-icon tr-icon--folder" aria-hidden="true"></span><span>Cartella Drive</span></a>{% endif %}
       </div>
@@ -224,7 +229,7 @@
             {% if m.attachments %}<p class="tr-caption pmo-mt-3">Allegati: {% for a in m.attachments %}{{ a.filename }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
             <div class="tr-btn-group pmo-mt-4">
               <a class="tr-btn tr-btn--quiet tr-btn--sm" href="{{ m.gmail_url }}" target="_blank" rel="noopener"><span>Apri in Gmail</span><span class="tr-icon tr-icon--external-link" aria-hidden="true"></span></a>
-              <form method="post" action="/messaggi/{{ m.id }}/collega" class="pmo-inline">{{ csrf() }}<input type="hidden" name="ritorno" value="{{ ritorno }}">{{ campo("codice", "Sposta su", compatto=true, segnaposto="PMO-AAAA-NNNN") }}<button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Sposta</button></form>
+              {{ scegli_commessa("/messaggi/" ~ m.id ~ "/collega", "messaggio", m.id, "Sposta la mail su un'altra commessa", "Sposta", "Sposta «" ~ (m.subject | truncate(80)) ~ "» da " ~ pratica.codice ~ " a {codice} – {titolo}.", ritorno=ritorno, etichetta="Sposta su…") }}
               <form method="post" action="/messaggi/{{ m.id }}/scollega">{{ csrf() }}<input type="hidden" name="ritorno" value="{{ ritorno }}"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Scollega</button></form>
               {% if puo(utente, 'modificare_pratica') and archivio_attivo and m.id in allegati_archiviabili and m.id not in mail_archiviate %}{{ archivia_in("/messaggi/" ~ m.id ~ "/archivia") }}{% endif %}
               {% if m.stato == 'da_rivedere' %}
@@ -450,7 +455,6 @@
           {% call selezione("responsabile_id", "Responsabile") %}<option value="">Da indicare</option>{% for u in utenti %}<option value="{{ u.id }}" {{ 'selected' if pratica.responsabile_user_id == u.id }}>{{ u.nome or u.email }}</option>{% endfor %}{% endcall %}
           {% call selezione("sostituto_id", "Sostituto") %}<option value="">Nessuno</option>{% for u in utenti %}<option value="{{ u.id }}" {{ 'selected' if pratica.sostituto_user_id == u.id }}>{{ u.nome or u.email }}</option>{% endfor %}{% endcall %}
           {% endif %}
-          {% call selezione("priorita", "Priorità") %}{% for v, t in [('alta', 'Alta'), ('media', 'Media'), ('bassa', 'Bassa')] %}<option value="{{ v }}" {{ 'selected' if pratica.priorita == v }}>{{ t }}</option>{% endfor %}{% endcall %}
           {{ campo("data_scadenza", "Scadenza", pratica.data_scadenza.isoformat() if pratica.data_scadenza else '', tipo="date") }}
           {{ campo("importo_stima", "Stima (€)", pratica.importo_stima or '', segnaposto="12.000,00") }}
           {% if importi_calcolati.importo_offerta %}{{ campo("importo_offerta", "Offerta (€)", pratica.importo_offerta | campo, aiuto="Totale delle revisioni accettate", attr="readonly") }}
@@ -479,14 +483,34 @@
     {% if puo(utente, 'unire') %}
     <details class="pmo-details pmo-mt-5">
       <summary><span class="pmo-details__label">Unisci a un'altra commessa (doppione)</span></summary>
-      <form method="post" action="/pratiche/{{ pratica.id }}/unisci" class="pmo-details__body pmo-inline" data-conferma="Spostare eventi, messaggi e documenti nella commessa indicata e annullare questa?">
-        {{ csrf() }}
-        {{ campo("codice", "Destinazione", obbligatorio=true, compatto=true, largo=true, segnaposto="PMO-AAAA-NNNN") }}
-        <button class="tr-btn tr-btn--danger tr-btn--sm" type="submit">Unisci</button>
-      </form>
+      <div class="pmo-details__body">
+        <p class="tr-card__sub">Mail, eventi, documenti, offerte e ordini passano alla commessa scelta; questa viene annullata.</p>
+        {{ scegli_commessa("/pratiche/" ~ pratica.id ~ "/unisci", "pratica", pratica.id, "Unisci " ~ pratica.codice ~ " a un'altra commessa", "Unisci", "Unisci " ~ pratica.codice ~ " in {codice} – {titolo}: mail, eventi, documenti, offerte e ordini passano lì e " ~ pratica.codice ~ " viene annullata.", etichetta="Scegli la commessa…") }}
+      </div>
     </details>
     {% endif %}
   </section>
 </div>
 
+{% if puo(utente, 'cambiare_priorita') %}
+<dialog class="pmo-dialog pmo-dialog--stretta" id="pmo-priorita" aria-labelledby="pmo-priorita-titolo" data-semplice>
+  <form method="post" action="/pratiche/{{ pratica.id }}/priorita" class="pmo-dialog__box">
+    {{ csrf() }}
+    <div class="pmo-dialog__head">
+      <h2 class="tr-card__title" id="pmo-priorita-titolo">Cambia la <em>priorità</em></h2>
+      <button class="tr-btn tr-btn--quiet tr-btn--sm" type="button" data-chiudi aria-label="Chiudi"><span class="tr-icon tr-icon--close" aria-hidden="true"></span></button>
+    </div>
+    <div class="pmo-stack pmo-dialog__corpo">
+      {% call selezione("livello", "Priorità", affiancata=false) %}{% for k, v in livelli_priorita.items() %}<option value="{{ k }}" {{ 'selected' if pratica.priorita == k }}>{{ k | upper }} · {{ v }}</option>{% endfor %}{% endcall %}
+      {{ area("motivo", "Motivo", righe=3, aiuto="Obbligatorio: resta nella cronologia della commessa", attr="required maxlength=1000") }}
+      <p class="pmo-small pmo-muted">Una priorità scelta a mano non viene più ricalcolata in automatico.</p>
+    </div>
+    <div class="pmo-dialog__foot">
+      {% if pratica.priorita_manuale %}<button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit" name="automatica" value="1" formnovalidate>Torna al calcolo automatico</button>{% endif %}
+      <button class="tr-btn tr-btn--neutral tr-btn--sm" type="button" data-chiudi>Annulla</button>
+      <button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Salva</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 {% endblock %}

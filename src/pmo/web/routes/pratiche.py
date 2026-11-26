@@ -17,6 +17,7 @@ from pmo.db.models import (
     ETICHETTE_EVENTO,
     ETICHETTE_STATO,
     ETICHETTE_TIPO_PRATICA,
+    PRIORITA,
     Cliente,
     Documento,
     Evento,
@@ -50,6 +51,7 @@ from pmo.rules.engine import ordina_gravita
 from pmo.services import archivio as archivio_svc
 from pmo.services import ordini as ordini_svc
 from pmo.services import pratiche as svc
+from pmo.services import priorita as priorita_svc
 from pmo.services.richieste import (
     AZIONI_DA_FARE,
     attese_cliente,
@@ -172,6 +174,8 @@ def elenco(
     cliente_id: IdFiltro = None,
     prodotto_id: IdFiltro = None,
     tipo: str = "",
+    priorita: str = "",
+    ordina: str = "",  # "priorita" per le più urgenti prima; altrimenti l'ultima attività
     responsabile_id: str = "",  # un identificativo, oppure "nessuno" per le pratiche senza responsabile
     team_id: str = "",  # un identificativo, oppure "nessuno" per le pratiche senza team
     verifica: str = "",
@@ -210,6 +214,10 @@ def elenco(
         query = query.where(Pratica.tipo == tipo)
     else:
         tipo = ""
+    if priorita in PRIORITA:
+        query = query.where(Pratica.priorita == priorita)
+    else:
+        priorita = ""
     if senza_responsabile:
         query = query.where(Pratica.responsabile_user_id.is_(None))
     elif responsabile:
@@ -245,7 +253,11 @@ def elenco(
     pagina = pagina_per(request, totale, PER_PAGINA_PRATICHE)
     pratiche = session.scalars(
         query.options(selectinload(Pratica.cliente), selectinload(Pratica.prodotto), selectinload(Pratica.responsabile), selectinload(Pratica.team), selectinload(Pratica.solleciti))
-        .order_by(Pratica.ultimo_evento_at.desc().nullslast(), Pratica.id.desc())
+        .order_by(
+            *((Pratica.priorita, Pratica.data_apertura) if ordina == "priorita" else ()),
+            Pratica.ultimo_evento_at.desc().nullslast(),
+            Pratica.id.desc(),
+        )
         .offset(pagina.offset)
         .limit(pagina.per_pagina)
     ).all()
@@ -270,9 +282,10 @@ def elenco(
         totali_attese={chiave: len(azioni[chiave]) for chiave in ("risposta", "attesa_cliente", "attese")},
         azioni_da_fare=AZIONI_DA_FARE,
         scadenze=scadenze_vicine(session),
-        filtri={"q": q, "stato": stato, "cliente_id": cliente_id, "prodotto_id": prodotto_id, "tipo": tipo, "responsabile_id": responsabile, "team_id": team, "verifica": verifica, "tutte": tutte, "azione": azione},
+        filtri={"q": q, "stato": stato, "cliente_id": cliente_id, "prodotto_id": prodotto_id, "tipo": tipo, "priorita": priorita, "ordina": "priorita" if ordina == "priorita" else "", "responsabile_id": responsabile, "team_id": team, "verifica": verifica, "tutte": tutte, "azione": azione},
         stati=ETICHETTE_STATO,
         tipi=ETICHETTE_TIPO_PRATICA,
+        livelli_priorita=PRIORITA,
     )
 
 
@@ -310,7 +323,6 @@ def crea(
     data_scadenza: str = Form(""),
     importo_offerta: str = Form(""),
     importo_ordine: str = Form(""),
-    priorita: str = Form("media"),
     session: Session = Depends(get_db, scope="function"),
     utente: User = Depends(richiede(Azione.CREARE_PRATICA)),
 ):
@@ -331,7 +343,6 @@ def crea(
         data_scadenza=_date(data_scadenza),
         importo_offerta=_decimal(importo_offerta),
         importo_ordine=_decimal(importo_ordine),
-        priorita=priorita,
     )
     flash(request, f"Commessa {pratica.codice} creata. Usa il tag {pratica.tag} nell'oggetto delle mail.")
     return redirect(f"/pratiche/{pratica.id}")
@@ -359,6 +370,7 @@ def dettaglio(request: Request, pratica_id: int, session: Session = Depends(get_
         "pratiche/dettaglio.html",
         utente,
         pratica=pratica,
+        livelli_priorita=PRIORITA,
         richieste_cliente=richieste_in_attesa(session, [pratica.id]).get(pratica.id, []),
         attese_del_cliente=attese_cliente(session, [pratica.id]).get(pratica.id, []),
         eventi=eventi,
@@ -388,6 +400,30 @@ def dettaglio(request: Request, pratica_id: int, session: Session = Depends(get_
     )
 
 
+@router.post("/pratiche/{pratica_id}/priorita", dependencies=[Depends(verifica_csrf)])
+def cambia_priorita(
+    request: Request,
+    pratica_id: int,
+    livello: str = Form(""),
+    motivo: str = Form(""),
+    automatica: str = Form(""),
+    session: Session = Depends(get_db, scope="function"),
+    utente: User = Depends(richiede(Azione.CAMBIARE_PRIORITA)),
+):
+    pratica = _carica(session, pratica_id, utente)
+    if automatica:
+        priorita_svc.torna_automatica(session, pratica, utente)
+        flash(request, f"Priorità di nuovo automatica: {pratica.etichetta_priorita}.")
+    else:
+        try:
+            priorita_svc.imposta(session, pratica, livello, motivo, utente)
+        except priorita_svc.ErrorePriorita as exc:
+            flash(request, str(exc), "errore")
+            return redirect(f"/pratiche/{pratica.id}")
+        flash(request, f"Priorità impostata: {pratica.etichetta_priorita}.")
+    return redirect(f"/pratiche/{pratica.id}")
+
+
 @router.post("/pratiche/{pratica_id}/modifica", dependencies=[Depends(verifica_csrf)])
 def modifica(
     request: Request,
@@ -400,7 +436,6 @@ def modifica(
     responsabile_id: str = Form(""),
     sostituto_id: str = Form(""),
     team_id: str = Form(""),
-    priorita: str = Form("media"),
     data_scadenza: str = Form(""),
     importo_stima: str = Form(""),
     importo_offerta: str = Form(""),
@@ -419,9 +454,9 @@ def modifica(
         pratica.descrizione = descrizione
         pratica.cliente_id = int(cliente_id) if cliente_id else None
         pratica.prodotto_id = int(prodotto_id) if prodotto_id else None
-        if tipo in ETICHETTE_TIPO_PRATICA:
+        if tipo in ETICHETTE_TIPO_PRATICA and tipo != pratica.tipo:
             pratica.tipo = tipo
-        pratica.priorita = priorita
+            priorita_svc.applica_automatica(session, pratica)
         pratica.data_scadenza = _date(data_scadenza)
         pratica.riferimenti = _riferimenti(riferimenti)
         pratica.drive_folder_url = drive_folder_url.strip() or None
@@ -530,15 +565,20 @@ def scarta(request: Request, pratica_id: int, session: Session = Depends(get_db,
 
 
 @router.post("/pratiche/{pratica_id}/unisci", dependencies=[Depends(verifica_csrf)])
-def unisci(request: Request, pratica_id: int, codice: str = Form(...), session: Session = Depends(get_db, scope="function"), utente: User = Depends(richiede(Azione.UNIRE))):
+def unisci(request: Request, pratica_id: int, codice: str = Form(...), ritorno: str = Form(""), session: Session = Depends(get_db, scope="function"), utente: User = Depends(richiede(Azione.UNIRE))):
     pratica = _carica(session, pratica_id, utente)
     destinazione = svc.trova_per_codice(session, codice.strip())
-    if destinazione is None or destinazione.id == pratica.id or not pratica_visibile(session, destinazione, utente):
-        flash(request, "Codice commessa di destinazione non valido.", "errore")
-        return redirect(f"/pratiche/{pratica.id}")
+    if (
+        destinazione is None
+        or destinazione.id == pratica.id
+        or destinazione.stato == StatoPratica.ANNULLATA
+        or not pratica_visibile(session, destinazione, utente)
+    ):
+        flash(request, "Commessa di destinazione non valida.", "errore")
+        return redirect(ritorno_sicuro(ritorno, f"/pratiche/{pratica.id}"))
     svc.unisci_pratiche(session, pratica, destinazione, utente.id)
     flash(request, f"Commessa {pratica.codice} unita a {destinazione.codice}.")
-    return redirect(f"/pratiche/{destinazione.id}")
+    return redirect(ritorno_sicuro(ritorno, f"/pratiche/{destinazione.id}"))
 
 
 # --- collegamenti manuali di messaggi e documenti -----------------------------------------------
@@ -546,7 +586,7 @@ def unisci(request: Request, pratica_id: int, codice: str = Form(...), session: 
 
 def _collega_elemento(session: Session, elemento, codice: str, utente: User) -> Pratica | None:  # noqa: ANN001
     pratica = svc.trova_per_codice(session, codice.strip()) if codice.strip() else None
-    if pratica is None or not pratica_visibile(session, pratica, utente):
+    if pratica is None or pratica.stato == StatoPratica.ANNULLATA or not pratica_visibile(session, pratica, utente):
         return None
     elemento.pratica_id = pratica.id
     elemento.link_origine = "manuale"
@@ -556,7 +596,8 @@ def _collega_elemento(session: Session, elemento, codice: str, utente: User) -> 
     for evento in session.scalars(select(Evento).where(Evento.messaggio_id == elemento.id if isinstance(elemento, Messaggio) else Evento.documento_id == elemento.id)).all():
         if evento.pratica_id != pratica.id:
             evento.pratica_id = pratica.id
-        if evento.stato_verifica == StatoVerifica.PROPOSTO:
+        # Su una commessa ancora proposta gli eventi restano proposti: si confermano con lei.
+        if evento.stato_verifica == StatoVerifica.PROPOSTO and pratica.stato_verifica == StatoVerifica.CONFERMATO:
             svc.conferma_evento(session, evento, utente.id)
     return pratica
 

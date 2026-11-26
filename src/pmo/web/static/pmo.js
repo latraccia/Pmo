@@ -288,8 +288,145 @@
     });
   }
 
+  /* ---- Finestra «Scegli la commessa» (_scelta.html) ----------------------------
+     Il pulsante [data-scelta] apre la finestra con l'azione da fare; l'elenco arriva dal server
+     (/commesse/scelta) mentre si scrive. Si sceglie con il clic o con le frecce; Conferma invia il
+     codice alla rotta dell'azione, che lo ricontrolla. */
+  function sceltaCommessa() {
+    var dlg = document.getElementById('pmo-scelta');
+    if (!dlg || typeof dlg.showModal !== 'function') { return; }
+    var form = dlg.querySelector('form');
+    var cerca = document.getElementById('pmo-scelta-cerca');
+    var elenco = document.getElementById('pmo-scelta-elenco');
+    var riepilogo = document.getElementById('pmo-scelta-riepilogo');
+    var ok = document.getElementById('pmo-scelta-ok');
+    var proposte = document.getElementById('pmo-scelta-proposte');
+    var chiuse = document.getElementById('pmo-scelta-chiuse');
+    var titolo = document.getElementById('pmo-scelta-titolo');
+    var ritorno = form.querySelector('input[name="ritorno"]');
+    var corrente = null;
+    var timer = null;
+    var giro = 0;
+    var VUOTO = "Scegli una commessa dall'elenco.";
+
+    function scelto() { return elenco.querySelector('input[name="codice"]:checked'); }
+
+    function aggiorna() {
+      var r = scelto();
+      ok.disabled = !r;
+      Array.prototype.forEach.call(elenco.querySelectorAll('.pmo-scelta__voce'), function (v) {
+        v.classList.toggle('is-scelta', !!r && v.contains(r));
+      });
+      if (!r) { riepilogo.textContent = VUOTO; return; }
+      var testo = (corrente.getAttribute('data-riepilogo') || '{codice}')
+        .split('{codice}').join(r.value)
+        .split('{titolo}').join(r.getAttribute('data-titolo') || '');
+      if (r.getAttribute('data-proposta') === '1') { testo += ' La commessa scelta è ancora una proposta: resta da confermare.'; }
+      riepilogo.textContent = testo;
+    }
+
+    function carica() {
+      var mio = ++giro;
+      var parametri = new URLSearchParams({
+        per: corrente.getAttribute('data-per') || '',
+        id: corrente.getAttribute('data-id') || '',
+        q: cerca.value.trim(),
+        proposte: proposte.checked ? '1' : '0',
+        chiuse: chiuse.checked ? '1' : '0'
+      });
+      var prima = scelto() ? scelto().value : null;
+      elenco.setAttribute('aria-busy', 'true');
+      fetch('/commesse/scelta?' + parametri.toString(), { credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+        .then(function (html) {
+          if (mio !== giro) { return; }
+          elenco.innerHTML = html;
+          if (prima) {
+            var stessa = elenco.querySelector('input[name="codice"][value="' + prima + '"]');
+            if (stessa) { stessa.checked = true; }
+          }
+          aggiorna();
+        })
+        .catch(function () {
+          if (mio !== giro) { return; }
+          elenco.innerHTML = '<p class="tr-card__empty">Elenco non disponibile: chiudi e riprova.</p>';
+          aggiorna();
+        })
+        .then(function () { if (mio === giro) { elenco.setAttribute('aria-busy', 'false'); } });
+    }
+
+    function apri(pulsante) {
+      corrente = pulsante;
+      form.action = pulsante.getAttribute('data-azione');
+      titolo.textContent = pulsante.getAttribute('data-titolo') || 'Scegli la commessa';
+      ok.textContent = pulsante.getAttribute('data-verbo') || 'Conferma';
+      var r = pulsante.getAttribute('data-ritorno');
+      ritorno.disabled = !r;
+      ritorno.value = r || '';
+      proposte.checked = pulsante.getAttribute('data-proposte') !== '0';
+      chiuse.checked = false;
+      cerca.value = '';
+      elenco.innerHTML = '';
+      aggiorna();
+      dlg.showModal();
+      cerca.focus();
+      carica();
+    }
+
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-scelta]') : null;
+      if (b) { e.preventDefault(); apri(b); }
+    });
+    Array.prototype.forEach.call(dlg.querySelectorAll('[data-chiudi]'), function (b) {
+      b.addEventListener('click', function () { dlg.close(); });
+    });
+    // Clic sullo sfondo, fuori dal riquadro: chiude come Esc.
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) { dlg.close(); } });
+    cerca.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(carica, 250); });
+    cerca.addEventListener('keydown', function (e) {
+      // Invio non invia il modulo dalla ricerca; freccia giù (o Invio) porta sulla prima commessa e la sceglie.
+      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        var primo = scelto() || elenco.querySelector('input[name="codice"]');
+        if (primo) { primo.checked = true; primo.focus(); aggiorna(); }
+      }
+    });
+    elenco.addEventListener('change', aggiorna);
+    elenco.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && scelto()) { e.preventDefault(); ok.click(); }
+    });
+    proposte.addEventListener('change', carica);
+    chiuse.addEventListener('change', carica);
+    form.addEventListener('submit', function (e) {
+      if (!scelto()) { e.preventDefault(); return; }
+      ok.disabled = true;
+    });
+  }
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', sceltaCommessa); }
+  else { sceltaCommessa(); }
+
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', avvio); }
   else { avvio(); }
+
+  /* ---- Finestre semplici: [data-apri="id"] apre il <dialog> con quell'id; [data-chiudi] e il clic
+     sullo sfondo lo chiudono. Il primo campo da compilare prende il fuoco. */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-apri]') : null;
+    if (b) {
+      var dlg = document.getElementById(b.getAttribute('data-apri'));
+      if (dlg && typeof dlg.showModal === 'function') {
+        e.preventDefault();
+        dlg.showModal();
+        var primo = dlg.querySelector('[autofocus], textarea, select, input:not([type="hidden"])');
+        if (primo) { primo.focus(); }
+      }
+      return;
+    }
+    var c = e.target.closest ? e.target.closest('dialog [data-chiudi]') : null;
+    if (c && c.closest('dialog').id !== 'pmo-scelta') { c.closest('dialog').close(); return; }
+    if (e.target.tagName === 'DIALOG' && e.target.id !== 'pmo-scelta' && e.target.hasAttribute('data-semplice')) { e.target.close(); }
+  });
 
   window.pmoToast = nuovoToast;
 })();

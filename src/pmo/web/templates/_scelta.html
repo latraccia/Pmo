@@ -1,0 +1,38 @@
+{#- Finestra «Scegli la commessa»: al posto del codice scritto a mano per unire una commessa o collegare una mail
+    o un documento. Il pulsante (macro scegli_commessa) dice cosa fa la finestra: azione del modulo, elemento da
+    collegare (per i suggerimenti), titolo, verbo del pulsante e riepilogo con {codice} e {titolo}. -#}
+
+{%- macro scegli_commessa(azione, per, id, titolo, verbo, riepilogo, ritorno=none, etichetta="Scegli la commessa…", variante="secondary", proposte=true) -%}
+<button class="tr-btn tr-btn--{{ variante }} tr-btn--sm" type="button" data-scelta
+  data-azione="{{ azione }}" data-per="{{ per }}" data-id="{{ id }}" data-titolo="{{ titolo }}" data-verbo="{{ verbo }}"
+  data-riepilogo="{{ riepilogo }}" data-proposte="{{ '1' if proposte else '0' }}"{% if ritorno %} data-ritorno="{{ ritorno }}"{% endif %}>
+  <span class="tr-icon tr-icon--search" aria-hidden="true"></span><span>{{ etichetta }}</span>
+</button>
+{%- endmacro -%}
+
+{%- macro finestra() -%}
+<dialog class="pmo-dialog" id="pmo-scelta" aria-labelledby="pmo-scelta-titolo">
+  <form method="post" class="pmo-dialog__box" id="pmo-scelta-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="ritorno" value="" disabled>
+    <div class="pmo-dialog__head">
+      <h2 class="tr-card__title" id="pmo-scelta-titolo">Scegli la <em>commessa</em></h2>
+      <button class="tr-btn tr-btn--quiet tr-btn--sm" type="button" data-chiudi aria-label="Chiudi"><span class="tr-icon tr-icon--close" aria-hidden="true"></span></button>
+    </div>
+    <div class="pmo-dialog__filtri">
+      <div class="tr-field tr-field--compact tr-field--with-prefix pmo-field--wide">
+        <input class="tr-field__control" id="pmo-scelta-cerca" type="search" autocomplete="off" placeholder="Cerca per codice, titolo, cliente o referente" aria-label="Cerca la commessa" aria-controls="pmo-scelta-elenco">
+        <span class="tr-field__prefix"><span class="tr-icon tr-icon--search" aria-hidden="true"></span></span>
+      </div>
+      <label class="pmo-check"><input type="checkbox" id="pmo-scelta-proposte" checked><span>Anche le proposte</span></label>
+      <label class="pmo-check"><input type="checkbox" id="pmo-scelta-chiuse"><span>Anche le chiuse</span></label>
+    </div>
+    <div class="pmo-dialog__elenco" id="pmo-scelta-elenco" role="radiogroup" aria-label="Commesse" aria-busy="false"></div>
+    <p class="pmo-dialog__riepilogo" id="pmo-scelta-riepilogo" aria-live="polite">Scegli una commessa dall'elenco.</p>
+    <div class="pmo-dialog__foot">
+      <button class="tr-btn tr-btn--neutral tr-btn--sm" type="button" data-chiudi>Annulla</button>
+      <button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit" id="pmo-scelta-ok" disabled>Conferma</button>
+    </div>
+  </form>
+</dialog>
+{%- endmacro -%}

@@ -43,9 +43,6 @@
         <option value="">Nessuno</option>
         {% for u in utenti %}<option value="{{ u.id }}">{{ u.nome or u.email }}</option>{% endfor %}
       {% endcall %}
-      {% call selezione("priorita", "Priorità") %}
-        <option value="alta">Alta</option><option value="media" selected>Media</option><option value="bassa">Bassa</option>
-      {% endcall %}
       {{ campo("data_scadenza", "Scadenza", tipo="date") }}
       {{ campo("importo_offerta", "Importo offerta (€)", segnaposto="12.000,00") }}
       {{ campo("importo_ordine", "Importo ordine (€)", segnaposto="12.000,00") }}

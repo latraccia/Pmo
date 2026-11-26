@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_ds.html" import eyebrow, campo, fase, da_confermare, csrf, paginazione with context %}
+{% from "_scelta.html" import scegli_commessa %}
 {% block titolo %}Revisione · {{ app_name }}{% endblock %}
 {% block contenuto %}
 {% set schede = [('pratiche', 'Commesse proposte'), ('messaggi', 'Mail da verificare'), ('documenti', 'Documenti da verificare'), ('letture', 'Letture non riuscite'), ('archivio', 'Archiviazioni non riuscite'), ('errori', 'Errori')] %}
@@ -65,10 +66,8 @@
         </div>
       </div>
       <div class="tr-card__foot">
-        <details class="pmo-details">
-          <summary><span class="pmo-details__label">Unisci a…</span></summary>
-          <form method="post" action="/pratiche/{{ p.id }}/unisci" class="pmo-details__body pmo-inline" data-conferma="Unire alla commessa indicata?">{{ csrf() }}{{ campo("codice", "Unisci alla commessa", compatto=true, segnaposto="PMO-AAAA-NNNN", attr='list="pratiche-aperte"') }}<button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit">Unisci</button></form>
-        </details>
+        {%- set n_eventi = p.eventi | selectattr('fonte_tipo', 'ne', 'sistema') | list | length %}
+        {{ scegli_commessa("/pratiche/" ~ p.id ~ "/unisci", "pratica", p.id, "Unisci " ~ p.codice ~ " a un'altra commessa", "Unisci", "Unisci " ~ p.codice ~ " (" ~ (p.messaggi | length) ~ " mail, " ~ n_eventi ~ " eventi) in {codice} – {titolo}: mail, eventi e documenti passano lì e " ~ p.codice ~ " viene annullata.", ritorno="/revisione?scheda=pratiche", etichetta="Unisci a…", variante="quiet") }}
         <form method="post" action="/pratiche/{{ p.id }}/scarta" data-conferma="Scartare la commessa proposta?">{{ csrf() }}<button class="tr-btn tr-btn--danger tr-btn--sm" type="submit">Scarta</button></form>
         <form method="post" action="/pratiche/{{ p.id }}/conferma">{{ csrf() }}<button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit"><span class="tr-icon tr-icon--check" aria-hidden="true"></span><span>Conferma</span></button></form>
       </div>
@@ -109,7 +108,7 @@
       <div class="tr-card__foot">
         <form method="post" action="/messaggi/{{ m.id }}/riclassifica">{{ csrf() }}<input type="hidden" name="ritorno" value="/revisione?scheda=messaggi"><button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit">Riclassifica</button></form>
         <form method="post" action="/messaggi/{{ m.id }}/ignora">{{ csrf() }}<input type="hidden" name="ritorno" value="/revisione?scheda=messaggi"><button class="tr-btn tr-btn--neutral tr-btn--sm" type="submit">Ignora</button></form>
-        <form method="post" action="/messaggi/{{ m.id }}/collega" class="pmo-inline">{{ csrf() }}<input type="hidden" name="ritorno" value="/revisione?scheda=messaggi">{{ campo("codice", "Collega alla commessa", compatto=true, segnaposto="PMO-AAAA-NNNN", attr='list="pratiche-aperte"') }}<button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Collega</button></form>
+        {{ scegli_commessa("/messaggi/" ~ m.id ~ "/collega", "messaggio", m.id, "Collega la mail a una commessa", "Collega", "Collega «" ~ (m.subject | truncate(80)) ~ "» a {codice} – {titolo}.", ritorno="/revisione?scheda=messaggi", etichetta="Collega a…") }}
         {% if m.pratica %}<form method="post" action="/messaggi/{{ m.id }}/conferma">{{ csrf() }}<input type="hidden" name="ritorno" value="/revisione?scheda=messaggi"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit"><span class="tr-icon tr-icon--check" aria-hidden="true"></span><span>Conferma {{ m.pratica.codice }}</span></button></form>{% endif %}
       </div>
     </article>
@@ -140,7 +139,7 @@
       </div>
       <div class="tr-card__foot">
         <form method="post" action="/documenti/{{ d.id }}/ignora">{{ csrf() }}<input type="hidden" name="ritorno" value="/revisione?scheda=documenti"><button class="tr-btn tr-btn--neutral tr-btn--sm" type="submit">Ignora</button></form>
-        <form method="post" action="/documenti/{{ d.id }}/collega" class="pmo-inline">{{ csrf() }}<input type="hidden" name="ritorno" value="/revisione?scheda=documenti">{{ campo("codice", "Collega alla commessa", compatto=true, segnaposto="PMO-AAAA-NNNN", attr='list="pratiche-aperte"') }}<button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Collega</button></form>
+        {{ scegli_commessa("/documenti/" ~ d.id ~ "/collega", "documento", d.id, "Collega il documento a una commessa", "Collega", "Collega «" ~ (d.nome | truncate(80)) ~ "» a {codice} – {titolo}.", ritorno="/revisione?scheda=documenti", etichetta="Collega a…") }}
         {% if d.pratica %}<form method="post" action="/documenti/{{ d.id }}/conferma">{{ csrf() }}<input type="hidden" name="ritorno" value="/revisione?scheda=documenti"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit"><span class="tr-icon tr-icon--check" aria-hidden="true"></span><span>Conferma</span></button></form>{% endif %}
       </div>
     </article>
@@ -228,5 +227,5 @@
 
 </div>
 
-<datalist id="pratiche-aperte">{% for p in pratiche_aperte %}<option value="{{ p.codice }}">{{ p.titolo }}</option>{% endfor %}</datalist>
+
 {% endblock %}

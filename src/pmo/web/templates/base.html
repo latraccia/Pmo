@@ -81,6 +81,7 @@
 </div>
 {% endblock %}
 {% include "_toasts.html" %}
+{% if utente %}{% from "_scelta.html" import finestra with context %}{{ finestra() }}{% endif %}
 <script src="/static/ds/js/tr-select.js?v={{ asset_v }}"></script>
 <script src="/static/pmo.js?v={{ asset_v }}"></script>
 </body>

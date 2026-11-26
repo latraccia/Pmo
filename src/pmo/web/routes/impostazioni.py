@@ -21,6 +21,7 @@ from pmo.db.models import (
 )
 from pmo.permessi import Azione, Ruolo, filtra_pratiche, puo, ruolo_valido
 from pmo.rules.definitions import assicura_regole
+from pmo.services import priorita as priorita_svc
 from pmo.services.impostazioni import get_impostazione, set_impostazione
 from pmo.services.mcp_guida import contesto_guida
 from pmo.web.deps import flash, get_db, redirect, render, richiede, utente_corrente, verifica_csrf
@@ -31,6 +32,7 @@ router = APIRouter()
 SCHEDE: dict[str, Azione] = {
     "regole": Azione.CONFIGURARE,
     "filtri": Azione.CONFIGURARE,
+    "priorita": Azione.CONFIGURARE,
     "prodotti": Azione.CONFIGURARE,
     "listino": Azione.GESTIRE_ORDINI,
     "utenti": Azione.GESTIRE_UTENTI,
@@ -67,6 +69,7 @@ def pagina(request: Request, scheda: str = "", session: Session = Depends(get_db
         mcp=contesto_guida() if scheda == "claude" else None,
         regole=regole,
         filtri=get_impostazione(session, "filtri"),
+        soglie_priorita=priorita_svc.soglie(session),
         prodotti=session.scalars(select(Prodotto).order_by(Prodotto.nome)).all(),
         articoli=session.scalars(select(Articolo).options(selectinload(Articolo.prodotto)).order_by(Articolo.codice)).all()
         if scheda == "listino"
@@ -114,6 +117,23 @@ def filtri(
     )
     flash(request, "Filtri aggiornati: valgono per i messaggi importati da ora in poi.")
     return redirect("/impostazioni?scheda=filtri")
+
+
+@router.post("/impostazioni/priorita", dependencies=[Depends(verifica_csrf)])
+def soglie_priorita(
+    request: Request,
+    giorni_media: int = Form(...),
+    giorni_alta: int = Form(...),
+    session: Session = Depends(get_db, scope="function"),
+    utente: User = Depends(configurazione),
+):
+    if not 0 < giorni_media < giorni_alta:
+        flash(request, "La soglia per P2 deve essere maggiore di quella per P3, ed entrambe maggiori di zero.", "errore")
+        return redirect("/impostazioni?scheda=priorita")
+    set_impostazione(session, priorita_svc.CHIAVE_IMPOSTAZIONI, {"giorni_media": giorni_media, "giorni_alta": giorni_alta})
+    esito = priorita_svc.ricalcola_tutte(session)
+    flash(request, f"Soglie salvate. Priorità ricalcolate: {esito['cambiate']} commesse cambiate.")
+    return redirect("/impostazioni?scheda=priorita")
 
 
 @router.post("/impostazioni/prodotti", dependencies=[Depends(verifica_csrf)])

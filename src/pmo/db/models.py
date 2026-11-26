@@ -74,6 +74,10 @@ class TipoPratica(enum.StrEnum):
 
 ETICHETTE_TIPO_PRATICA: dict[str, str] = {"fornitura": "Fornitura", "manutenzione": "Manutenzione"}
 
+# Priorità della commessa: P1 si imposta solo a mano; P2-P4 si calcolano per le forniture dall'età della commessa;
+# P5 è il livello di tutte le manutenzioni.
+PRIORITA: dict[str, str] = {"p1": "Critica", "p2": "Alta", "p3": "Media", "p4": "Bassa", "p5": "Manutenzione"}
+
 ETICHETTE_STATO: dict[str, str] = {
     "bozza": "Bozza",
     "stima": "Stima",
@@ -432,7 +436,12 @@ class Pratica(Base):
     stato_dal: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
     stato_verifica: Mapped[str] = mapped_column(String(16), default=StatoVerifica.CONFERMATO, index=True)
     origine: Mapped[str] = mapped_column(String(16), default="manuale")  # manuale | ai | tag
-    priorita: Mapped[str] = mapped_column(String(16), default="media")  # alta | media | bassa
+    priorita: Mapped[str] = mapped_column(String(16), default="p4", server_default="p4", index=True)  # p1 … p5
+    # Impostata a mano (con motivo): il calcolo automatico non la tocca più finché non si torna all'automatico.
+    priorita_manuale: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    priorita_motivo: Mapped[str] = mapped_column(Text, default="", server_default="")
+    priorita_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    priorita_at: Mapped[datetime | None] = mapped_column(TZDateTime)
     responsabile_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     sostituto_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"), index=True)
@@ -457,6 +466,7 @@ class Pratica(Base):
     cliente: Mapped[Cliente | None] = relationship(back_populates="pratiche")
     prodotto: Mapped[Prodotto | None] = relationship(back_populates="pratiche")
     responsabile: Mapped[User | None] = relationship(foreign_keys=[responsabile_user_id])
+    priorita_user: Mapped[User | None] = relationship(foreign_keys=[priorita_user_id])
     sostituto: Mapped[User | None] = relationship(foreign_keys=[sostituto_user_id])
     team: Mapped[Team | None] = relationship()
     eventi: Mapped[list[Evento]] = relationship(
@@ -475,6 +485,11 @@ class Pratica(Base):
     @property
     def etichetta_tipo(self) -> str:
         return ETICHETTE_TIPO_PRATICA.get(self.tipo, self.tipo)
+
+    @property
+    def etichetta_priorita(self) -> str:
+        """«P2 · Alta»."""
+        return f"{self.priorita.upper()} · {PRIORITA[self.priorita]}" if self.priorita in PRIORITA else self.priorita
 
     @property
     def ordine_principale(self) -> Ordine | None:

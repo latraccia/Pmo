@@ -57,6 +57,7 @@ class Azione(enum.StrEnum):
     GESTIRE_SOLLECITI = "gestire_solleciti"
     GESTIRE_ORDINI = "gestire_ordini"  # offerte, ordini e righe; verifica dell'ordine contro l'offerta
     APPROVARE_DEROGHE = "approvare_deroghe"  # accettare un ordine con scostamenti, con motivo
+    CAMBIARE_PRIORITA = "cambiare_priorita"  # priorità della commessa scelta a mano, con motivo
 
 
 _LAVORO_PRATICHE = frozenset(
@@ -71,6 +72,7 @@ _LAVORO_PRATICHE = frozenset(
         Azione.GESTIRE_SOLLECITI,
         Azione.GESTIRE_ORDINI,
         Azione.APPROVARE_DEROGHE,
+        Azione.CAMBIARE_PRIORITA,
     }
 )
 

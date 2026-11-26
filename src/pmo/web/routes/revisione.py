@@ -107,9 +107,6 @@ def revisione(request: Request, scheda: str = "pratiche", session: Session = Dep
     if messaggi:
         for e in session.scalars(select(Evento).where(Evento.messaggio_id.in_([m.id for m in messaggi]))).all():
             eventi_per_messaggio.setdefault(e.messaggio_id, []).append(e)
-    pratiche_aperte = session.scalars(
-        filtra_pratiche(select(Pratica), utente).where(Pratica.stato_verifica == StatoVerifica.CONFERMATO.value, Pratica.stato.notin_(["chiusa", "annullata"])).order_by(Pratica.codice.desc()).limit(300)
-    ).all()
     return render(
         request,
         "revisione.html",
@@ -124,5 +121,4 @@ def revisione(request: Request, scheda: str = "pratiche", session: Session = Dep
         letture=letture,
         archivio=archivio,
         eventi_per_messaggio=eventi_per_messaggio,
-        pratiche_aperte=pratiche_aperte,
     )

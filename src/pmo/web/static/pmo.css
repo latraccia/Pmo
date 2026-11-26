@@ -759,3 +759,58 @@ a.pmo-title-link:focus-visible { outline: 2px solid var(--tr-brand-500); outline
 /* Archivio della commessa: Specifiche, Verbali, Altro affiancati quando c'e' spazio. */
 .pmo-archivio { display: grid; gap: var(--tr-space-5, 1.25rem); grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
 .pmo-archivio__gruppo .pmo-list { margin-top: var(--tr-space-2, .5rem); }
+
+/* Finestra «Scegli la commessa» (_scelta.html): dialog nativo con le superfici del sistema (angoli vivi, filetti).
+   Il riquadro sta in colonna: testata e ricerca fisse, elenco che scorre, riepilogo e comandi in fondo. */
+.pmo-dialog {
+  border: var(--tr-rule-thin, 1px) solid var(--tr-border-soft);
+  border-radius: var(--tr-radius-ui, 0);
+  background: var(--tr-surface);
+  color: var(--tr-ink-900);
+  padding: 0;
+  width: min(56rem, calc(100vw - 2rem));
+  max-height: min(48rem, calc(100vh - 2rem));
+}
+.pmo-dialog::backdrop { background: color-mix(in srgb, var(--tr-ink-900) 45%, transparent); }
+.pmo-dialog__box { display: flex; flex-direction: column; max-height: min(48rem, calc(100vh - 2rem)); }
+.pmo-dialog__head,
+.pmo-dialog__filtri,
+.pmo-dialog__riepilogo,
+.pmo-dialog__foot { padding: var(--tr-space-4) var(--tr-space-5); }
+.pmo-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: var(--tr-space-3); border-bottom: var(--tr-rule-thin, 1px) solid var(--tr-border-soft); }
+.pmo-dialog__head .tr-card__title { margin: 0; }
+.pmo-dialog__filtri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tr-space-3) var(--tr-space-5); }
+.pmo-dialog__filtri .tr-field { flex: 1 1 20rem; margin: 0; }
+.pmo-dialog__elenco { flex: 1 1 auto; min-height: 12rem; overflow-y: auto; padding: 0 var(--tr-space-5); border-top: var(--tr-rule-thin, 1px) solid var(--tr-border-soft); border-bottom: var(--tr-rule-thin, 1px) solid var(--tr-border-soft); }
+.pmo-dialog__elenco[aria-busy="true"] { opacity: .6; }
+.pmo-dialog__riepilogo { margin: 0; font-size: var(--tr-text-caption); color: var(--tr-ink-600); }
+.pmo-dialog__foot { display: flex; justify-content: flex-end; gap: var(--tr-space-3); padding-top: 0; }
+.pmo-dialog--stretta { width: min(32rem, calc(100vw - 2rem)); }
+.pmo-dialog__corpo { padding: var(--tr-space-4) var(--tr-space-5); }
+.pmo-dialog--stretta .pmo-dialog__foot { padding-top: var(--tr-space-2); flex-wrap: wrap; }
+.pmo-dialog--stretta .pmo-dialog__foot [name="automatica"] { margin-right: auto; }
+.pmo-priorita { margin-top: var(--tr-space-3); }
+.pmo-scelta__gruppo { margin: var(--tr-space-4) 0 var(--tr-space-2); }
+.pmo-scelta__voce {
+  display: flex; gap: var(--tr-space-3); align-items: flex-start;
+  padding: var(--tr-space-3); cursor: pointer;
+  border-left: var(--tr-rule-medium, 3px) solid transparent;
+  border-bottom: var(--tr-rule-thin, 1px) solid var(--tr-border-soft);
+}
+.pmo-scelta__voce:hover { background: var(--tr-surface-muted); }
+.pmo-scelta__voce.is-scelta { border-left-color: var(--tr-brand-500); background: var(--tr-surface-muted); }
+.pmo-scelta__radio { margin-top: .3rem; accent-color: var(--tr-brand-600); }
+.pmo-scelta__radio:focus-visible { outline: 2px solid var(--tr-brand-500); outline-offset: 2px; }
+.pmo-scelta__corpo { display: flex; flex-direction: column; gap: var(--tr-space-1); min-width: 0; }
+.pmo-scelta__testa { display: flex; flex-wrap: wrap; gap: 0 var(--tr-space-3); align-items: baseline; }
+.pmo-scelta__codice { font-family: var(--tr-font-mono); font-size: var(--tr-text-mono); letter-spacing: var(--tr-tracking-mono); color: var(--tr-ink-600); white-space: nowrap; }
+.pmo-scelta__titolo { font-weight: var(--tr-weight-semibold); }
+.pmo-scelta__stati { display: flex; flex-wrap: wrap; gap: var(--tr-space-2); align-items: center; }
+.pmo-scelta__mail { color: var(--tr-ink-600); overflow-wrap: anywhere; }
+@media (max-width: 40rem) {
+  .pmo-dialog { width: 100vw; max-height: 100vh; }
+  .pmo-dialog__box { max-height: 100vh; }
+}
+/* Priorità in testa al sottotitolo della scheda, staccata dal cliente. */
+.pmo-scheda .tr-card__sub > .tr-chip:first-child,
+.pmo-scheda .tr-card__sub > .tr-status:first-child { margin-right: var(--tr-space-2); }

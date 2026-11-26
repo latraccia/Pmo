@@ -2,7 +2,7 @@
 {% from "_ds.html" import eyebrow, campo, area, selezione, spunta, csrf with context %}
 {% block titolo %}Impostazioni · {{ app_name }}{% endblock %}
 {% block contenuto %}
-{% set schede = [('regole', 'Regole di sollecito'), ('filtri', 'Filtri posta'), ('prodotti', 'Prodotti'), ('listino', 'Listino'), ('utenti', 'Utenti e ruoli'), ('team', 'Team'), ('claude', 'Collega Claude')] | selectattr(0, 'in', schede_consentite) | list %}
+{% set schede = [('regole', 'Regole di sollecito'), ('filtri', 'Filtri posta'), ('priorita', 'Priorità'), ('prodotti', 'Prodotti'), ('listino', 'Listino'), ('utenti', 'Utenti e ruoli'), ('team', 'Team'), ('claude', 'Collega Claude')] | selectattr(0, 'in', schede_consentite) | list %}
 
 {#- Un comando da copiare: riga mono con il pulsante di copia (pmo.js, data-copia). -#}
 {% macro comando(testo, messaggio="Comando copiato negli appunti.") -%}
@@ -15,6 +15,7 @@
 {% set guida = {
   'regole': "Le regole vengono valutate dopo ogni sincronizzazione e con «Ricalcola adesso» nella pagina dei solleciti. Qui si regolano soglia, gravità e attivazione.",
   'filtri': "I messaggi che corrispondono a questi filtri vengono importati ma segnati come ignorati senza passare dall'IA. Un codice commessa nell'oggetto vince sempre sui filtri.",
+  'priorita': "Le forniture in automatico salgono di priorità man mano che passano i giorni dalla data di inizio; le manutenzioni stanno in P5. P1 si assegna solo a mano. Le priorità impostate a mano, con il loro motivo, non vengono ricalcolate.",
   'prodotti': "Prodotti e aree di attività, con gli alias con cui compaiono nelle mail e nei documenti.",
   'listino': "Gli articoli che si vendono, con codice e descrizione. Nelle righe di offerte e ordini si scelgono da qui e ne riprendono descrizione, prezzo e IVA, che restano modificabili. Un articolo disattivato non si propone più, ma resta sulle righe che lo usano.",
   'utenti': "Le persone che accedono a PANificator 360, il loro ruolo, i team di cui fanno parte e chi riceve la notifica email. La notifica è un riepilogo giornaliero (alle " ~ ('%02d:%02d' % (settings.digest_hour, settings.digest_minute)) ~ ") inviato all'indirizzo email dell'utente, con i soli solleciti e le verifiche delle commesse che vede. Direzione e amministrazione vedono tutte le commesse; gli altri ruoli solo quelle dei propri team.",
@@ -67,6 +68,17 @@
       {{ area("ignore_subject_patterns", "Espressioni regolari sull'oggetto", filtri.ignore_subject_patterns | join('\n'), righe=5) }}
     </div>
     <div class="tr-card__foot"><button class="tr-btn tr-btn--primary" type="submit"><span class="tr-icon tr-icon--save" aria-hidden="true"></span><span>Salva filtri</span></button></div>
+  </form>
+{% endif %}
+
+{% if scheda == 'priorita' %}
+  <form method="post" action="/impostazioni/priorita" class="tr-card">
+    {{ csrf() }}
+    <div class="pmo-grid">
+      {{ campo("giorni_media", "Giorni per P3 · Media", soglie_priorita.giorni_media, tipo="number", aiuto="Prima di questa soglia una fornitura è P4 · Bassa", attr="min=1 required") }}
+      {{ campo("giorni_alta", "Giorni per P2 · Alta", soglie_priorita.giorni_alta, tipo="number", attr="min=2 required") }}
+    </div>
+    <div class="tr-card__foot"><button class="tr-btn tr-btn--primary" type="submit"><span class="tr-icon tr-icon--save" aria-hidden="true"></span><span>Salva e ricalcola</span></button></div>
   </form>
 {% endif %}
 

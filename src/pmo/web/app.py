@@ -23,6 +23,7 @@ from pmo.web.routes import (
     ordini,
     pratiche,
     revisione,
+    scelta,
     solleciti,
 )
 
@@ -66,7 +67,7 @@ def create_app() -> FastAPI:
         return RedirectResponse(f"/login?next={quote(destinazione)}", status_code=303)
 
     # archivio prima di pratiche: /messaggi/{id}/archivia non deve finire nella route generica /messaggi/{id}/{azione}
-    for router in (auth.router, dashboard.router, archivio.router, pratiche.router, ordini.router, clienti.router, solleciti.router, revisione.router, caselle.router, impostazioni.router):
+    for router in (auth.router, dashboard.router, archivio.router, pratiche.router, ordini.router, clienti.router, solleciti.router, revisione.router, caselle.router, impostazioni.router, scelta.router):
         app.include_router(router)
 
     @app.get("/healthz", include_in_schema=False)
