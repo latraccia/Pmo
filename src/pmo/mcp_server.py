@@ -105,6 +105,19 @@ def _importo(valore: Decimal | None) -> float | None:
     return float(valore) if valore is not None else None
 
 
+CHIAVI_IMPORTI = {"importi", "importo", "totale", "residuo_offerta", "scostamenti"}
+
+
+def _senza_importi(dati: Any) -> Any:
+    """I dati di una pratica senza importi, totali, residui e scostamenti (che citano i prezzi): per chi non ha il
+    permesso di vederli. Si applica solo a pratiche, offerte, ordini ed eventi, non ai conteggi delle risposte."""
+    if isinstance(dati, dict):
+        return {k: _senza_importi(v) for k, v in dati.items() if k not in CHIAVI_IMPORTI}
+    if isinstance(dati, list):
+        return [_senza_importi(v) for v in dati]
+    return dati
+
+
 def _testo(valore: str | None, massimo: int) -> str:
     testo = " ".join((valore or "").split())
     return testo if len(testo) <= massimo else testo[: massimo - 1] + "…"
@@ -381,21 +394,25 @@ def crea_server(
             return {
                 "totale": totale,
                 "mostrate": len(righe),
-                "pratiche": [_sintesi(p, aperti.get(p.id, 0)) for p in righe],
+                "pratiche": [
+                    s if puo(utente, Azione.VEDERE_IMPORTI) else _senza_importi(s)
+                    for s in (_sintesi(p, aperti.get(p.id, 0)) for p in righe)
+                ],
             }
 
     @server.tool(annotations=SOLA_LETTURA)
     def dettaglio_pratica(codice: str, max_eventi: int = 60, max_elementi: int = 30) -> dict[str, Any]:
         """Dettaglio di una pratica (ad esempio PMO-2026-0001): dati, cronologia degli eventi con link alle fonti, solleciti, messaggi e documenti collegati (i più recenti, in numero limitato)."""
         with session_scope() as session:
-            pratica = _carica_pratica(session, codice, _carica_utente(session, utente_email))
+            utente = _carica_utente(session, utente_email)
+            pratica = _carica_pratica(session, codice, utente)
             solleciti = [s for s in pratica.solleciti if s.stato in (StatoSollecito.APERTO, StatoSollecito.IN_CARICO)]
             eventi = sorted(pratica.eventi, key=lambda e: e.data_evento)[-_limite(max_eventi, 300) :]
             messaggi = sorted(pratica.messaggi, key=lambda m: m.data, reverse=True)[: _limite(max_elementi)]
             documenti = sorted(
                 pratica.documenti, key=lambda d: d.modified_time or d.created_at, reverse=True
             )[: _limite(max_elementi)]
-            return {
+            dettaglio = {
                 **_sintesi(pratica, len(solleciti)),
                 "descrizione": _testo(pratica.descrizione, 1500),
                 "note": _testo(pratica.note, 1500),
@@ -461,6 +478,7 @@ def crea_server(
                     "documenti": len(pratica.documenti),
                 },
             }
+            return dettaglio if puo(utente, Azione.VEDERE_IMPORTI) else _senza_importi(dettaglio)
 
     @server.tool(annotations=SOLA_LETTURA)
     def elenca_solleciti(

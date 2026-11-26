@@ -382,3 +382,31 @@ def test_tipo_commessa_e_ordini_di_integrazione(client, scenario, db):
     db.commit()
     db.expire_all()
     assert db.get(Ordine, secondo).integrazione is False
+
+
+def test_importi_nascosti_all_operativo(client, scenario, db):
+    """L'operativo vede righe e quantità ma non prezzi, importi e totali; il commerciale li vede."""
+    pa, offerta = scenario["pa"], scenario["offerta"]
+    ordine = svc_ordini.crea_ordine(db, pa, numero="4500-9")
+    svc_ordini.salva_riga(db, ordine, None, {"modulo": "A", "descrizione": "Modulo A", "quantita": Decimal(1), "prezzo_unitario": Decimal("10000")})
+    svc_ordini.ricalcola_importi_commessa(db, pa)
+    db.commit()
+    pagine = [f"/pratiche/{pa.id}", "/pratiche", f"/offerte/{offerta.id}", "/offerte", f"/ordini/{ordine.id}", "/ordini"]
+
+    _login(client, "comm@latraccia.it")
+    for url in pagine:
+        r = client.get(url)
+        assert r.status_code == 200, url
+        assert "10.000,00 €" in r.text or "30.000,00 €" in r.text or "30,0" in r.text, url
+
+    csrf = _login(client, "op@latraccia.it")
+    for url in pagine:
+        testo = client.get(url).text
+        assert "€" not in testo.replace("Importo (€)", ""), url
+        assert "riservato" not in testo, url  # nessun importo dimenticato in un modello
+    assert "Modulo A" in client.get(f"/ordini/{ordine.id}").text  # le righe restano visibili
+    # un evento scritto dall'operativo non porta importi
+    r = client.post(f"/pratiche/{pa.id}/eventi", data={"csrf_token": csrf, "tipo": "nota", "titolo": "Sentito", "importo": "99999"})
+    assert r.status_code == 303
+    db.expire_all()
+    assert all(e.importo is None for e in db.get(type(pa), pa.id).eventi)

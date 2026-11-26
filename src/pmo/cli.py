@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import time
 from pathlib import Path
 
@@ -12,6 +13,11 @@ from sqlalchemy import func, select
 
 from pmo.config import get_settings
 
+# La console di Windows (cp1252) non sa scrivere tutti i caratteri: meglio un «?» che un errore a metà comando.
+for _flusso in (sys.stdout, sys.stderr):
+    if hasattr(_flusso, "reconfigure"):
+        _flusso.reconfigure(errors="replace")
+
 app = typer.Typer(help="PANificator 360: tracciabilità pratiche da Gmail e Google Drive", no_args_is_help=True)
 utenti_app = typer.Typer(help="Gestione utenti")
 caselle_app = typer.Typer(help="Gestione caselle collegate")
@@ -19,6 +25,10 @@ team_app = typer.Typer(help="Gestione dei team (gruppi di utenti che vedono le s
 app.add_typer(utenti_app, name="utenti")
 app.add_typer(caselle_app, name="caselle")
 app.add_typer(team_app, name="team")
+prodotti_app = typer.Typer(help="Prodotti da file CSV e abbinamento delle commesse ai prodotti")
+listino_app = typer.Typer(help="Listino di vendita da file CSV")
+app.add_typer(prodotti_app, name="prodotti")
+app.add_typer(listino_app, name="listino")
 
 
 def _logging() -> None:
@@ -365,6 +375,137 @@ def utenti_aggiungi(
         utente.attivo = True
         ruolo_finale = utente.ruolo
     typer.echo(f"Utente {email} pronto ({ruolo_finale}).")
+
+
+@utenti_app.command("importa")
+def utenti_importa(
+    file: Path = typer.Argument(..., help="CSV con le colonne email, nome, ruolo, team (team separati da virgola)"),
+    aggiorna: bool = typer.Option(False, "--aggiorna", help="Aggiorna anche nome, ruolo e team di chi c'è già"),
+    scrivi: bool = typer.Option(False, "--scrivi", help="Scrive nel database (senza, è una prova a vuoto)"),
+) -> None:
+    """Crea gli utenti che mancano da un file CSV. Senza --scrivi mostra soltanto cosa farebbe."""
+    from pmo.db.session import session_scope
+    from pmo.services import utenti as svc
+
+    try:
+        righe, scartate = svc.leggi_utenti(file)
+    except (OSError, svc.ErroreUtenti) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    with session_scope() as session:
+        esito = svc.importa_utenti(session, righe, scrivi=scrivi, aggiorna=aggiorna)
+        typer.echo(f"Righe lette: {len(righe) + len(scartate)}: utenti nuovi: {len(esito.nuovi)}" + (f", aggiornati: {len(esito.aggiornati)}" if aggiorna else ""))
+        for r in esito.nuovi:
+            typer.echo(f"  + {r.email}  {r.nome}  [{r.ruolo}]  {', '.join(r.team) or 'senza team'}")
+        for r in esito.aggiornati:
+            typer.echo(f"  ~ {r.email}  {r.nome}  [{r.ruolo}]  {', '.join(r.team) or '-'}")
+        for n, motivo in scartate:
+            typer.echo(f"  ! riga {n}: {motivo}")
+        if esito.team_mancanti:
+            typer.echo(f"  ! team inesistenti (creali prima in Impostazioni › Team): {', '.join(sorted(esito.team_mancanti))}")
+        if not scrivi:
+            typer.echo("Prova a vuoto: nel database non è stato scritto nulla. Rilancia con --scrivi per importare.")
+
+
+def _stampa_esito(esito, scrivi: bool, cosa: str) -> None:  # noqa: ANN001
+    typer.echo(f"{cosa}: nuovi {len(esito.nuovi)}, aggiornati {len(esito.aggiornati)}, invariati {esito.invariati}, righe scartate {len(esito.scartate)}")
+    for voce in esito.nuovi:
+        typer.echo(f"  + {voce}")
+    for voce in esito.aggiornati:
+        typer.echo(f"  ~ {voce}")
+    for n, motivo in esito.scartate:
+        typer.echo(f"  ! riga {n}: {motivo}")
+    if esito.assenti_dal_file:
+        typer.echo(f"  Nel database ma non nel file (restano come sono): {', '.join(esito.assenti_dal_file)}")
+    if not scrivi:
+        typer.echo("Prova a vuoto: nel database non è stato scritto nulla. Rilancia con --scrivi per importare.")
+
+
+FILE_PRODOTTI = Path("data/import/prodotti.csv")
+FILE_LISTINO = Path("data/import/listino.csv")
+FILE_ABBINAMENTI = Path("data/import/prodotti_commesse.csv")
+
+
+@prodotti_app.command("esporta")
+def prodotti_esporta(file: Path = typer.Argument(FILE_PRODOTTI, help="File da scrivere")) -> None:
+    """Scrive i prodotti del database in un CSV da correggere con Excel e reimportare."""
+    from pmo.db.session import session_scope
+    from pmo.services import anagrafiche
+
+    with session_scope() as session:
+        typer.echo(f"{anagrafiche.esporta_prodotti(session, file)} prodotti scritti in {file}")
+
+
+@prodotti_app.command("importa")
+def prodotti_importa(
+    file: Path = typer.Argument(FILE_PRODOTTI, help="CSV con le colonne nome, alias, descrizione, attivo"),
+    scrivi: bool = typer.Option(False, "--scrivi", help="Scrive nel database (senza, è una prova a vuoto)"),
+) -> None:
+    """Crea e aggiorna i prodotti dal file (il prodotto si riconosce dal nome). Non cancella niente."""
+    from pmo.db.session import session_scope
+    from pmo.services import anagrafiche, file_csv
+
+    with session_scope() as session:
+        try:
+            esito = anagrafiche.importa_prodotti(session, file, scrivi=scrivi)
+        except (OSError, file_csv.ErroreFile) as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        _stampa_esito(esito, scrivi, "Prodotti")
+
+
+@prodotti_app.command("abbina")
+def prodotti_abbina(
+    file: Path = typer.Argument(FILE_ABBINAMENTI, help="File delle proposte da rivedere"),
+    applica: bool = typer.Option(False, "--applica", help="Legge il file rivisto e assegna i prodotti con conferma «si»"),
+    scrivi: bool = typer.Option(False, "--scrivi", help="Con --applica: scrive nel database (senza, è una prova a vuoto)"),
+    tutte: bool = typer.Option(False, "--tutte", help="Propone anche per le commesse che hanno già un prodotto"),
+) -> None:
+    """Propone il prodotto delle commesse cercandone nome e alias nel titolo e nella descrizione."""
+    from pmo.db.session import session_scope
+    from pmo.services import anagrafiche, file_csv
+
+    with session_scope() as session:
+        if applica:
+            try:
+                esito = anagrafiche.applica_abbinamenti(session, file, scrivi=scrivi)
+            except (OSError, file_csv.ErroreFile) as exc:
+                raise typer.BadParameter(str(exc)) from exc
+            _stampa_esito(esito, scrivi, "Commesse")
+            return
+        proposte = anagrafiche.proponi_prodotti(session, anche_con_prodotto=tutte)
+        anagrafiche.scrivi_proposte(proposte, file)
+        uno = sum(1 for p in proposte if len(p.prodotti) == 1 and p.trovato_in == "titolo")
+        dubbi = sum(1 for p in proposte if p.prodotti) - uno
+        typer.echo(f"Commesse esaminate: {len(proposte)}: prodotto sicuro: {uno}, da scegliere: {dubbi}, nessun prodotto trovato: {len(proposte) - uno - dubbi}")
+        typer.echo(f"Proposte in {file}: controlla la colonna prodotto, metti conferma «si» dove va bene, poi")
+        typer.echo(f"  pmo prodotti abbina {file} --applica           (prova a vuoto)")
+        typer.echo(f"  pmo prodotti abbina {file} --applica --scrivi  (assegna)")
+
+
+@listino_app.command("esporta")
+def listino_esporta(file: Path = typer.Argument(FILE_LISTINO, help="File da scrivere")) -> None:
+    """Scrive il listino del database in un CSV (anche vuoto, con le sole intestazioni)."""
+    from pmo.db.session import session_scope
+    from pmo.services import anagrafiche
+
+    with session_scope() as session:
+        typer.echo(f"{anagrafiche.esporta_listino(session, file)} articoli scritti in {file}")
+
+
+@listino_app.command("importa")
+def listino_importa(
+    file: Path = typer.Argument(FILE_LISTINO, help="CSV con le colonne codice, descrizione, prodotto, unita, prezzo, iva, note, attivo"),
+    scrivi: bool = typer.Option(False, "--scrivi", help="Scrive nel database (senza, è una prova a vuoto)"),
+) -> None:
+    """Crea e aggiorna gli articoli del listino (l'articolo si riconosce dal codice). Non cancella niente."""
+    from pmo.db.session import session_scope
+    from pmo.services import anagrafiche, file_csv
+
+    with session_scope() as session:
+        try:
+            esito = anagrafiche.importa_listino(session, file, scrivi=scrivi)
+        except (OSError, file_csv.ErroreFile) as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        _stampa_esito(esito, scrivi, "Articoli")
 
 
 @team_app.command("crea")

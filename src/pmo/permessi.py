@@ -58,6 +58,7 @@ class Azione(enum.StrEnum):
     GESTIRE_ORDINI = "gestire_ordini"  # offerte, ordini e righe; verifica dell'ordine contro l'offerta
     APPROVARE_DEROGHE = "approvare_deroghe"  # accettare un ordine con scostamenti, con motivo
     CAMBIARE_PRIORITA = "cambiare_priorita"  # priorità della commessa scelta a mano, con motivo
+    VEDERE_IMPORTI = "vedere_importi"  # importi di commesse, offerte e ordini; prezzi e totali delle righe
 
 
 _LAVORO_PRATICHE = frozenset(
@@ -73,6 +74,7 @@ _LAVORO_PRATICHE = frozenset(
         Azione.GESTIRE_ORDINI,
         Azione.APPROVARE_DEROGHE,
         Azione.CAMBIARE_PRIORITA,
+        Azione.VEDERE_IMPORTI,
     }
 )
 
@@ -80,7 +82,14 @@ PERMESSI: dict[Ruolo, frozenset[Azione]] = {
     Ruolo.AMMINISTRATORE: frozenset(Azione),
     Ruolo.DIREZIONE: frozenset(Azione) - {Azione.CONFIGURARE, Azione.GESTIRE_UTENTI, Azione.GESTIRE_CASELLE},
     Ruolo.AMMINISTRAZIONE: frozenset(
-        {Azione.VEDERE_TUTTO, Azione.GESTIRE_CLIENTI, Azione.MODIFICARE_IMPORTI, Azione.ANNOTARE, Azione.GESTIRE_SOLLECITI}
+        {
+            Azione.VEDERE_TUTTO,
+            Azione.GESTIRE_CLIENTI,
+            Azione.VEDERE_IMPORTI,
+            Azione.MODIFICARE_IMPORTI,
+            Azione.ANNOTARE,
+            Azione.GESTIRE_SOLLECITI,
+        }
     ),
     Ruolo.RESPONSABILE: _LAVORO_PRATICHE | {Azione.ASSEGNARE, Azione.UNIRE, Azione.CHIUDERE},
     Ruolo.COMMERCIALE: _LAVORO_PRATICHE,

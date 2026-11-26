@@ -2,6 +2,7 @@
 {% from "_ds.html" import eyebrow, campo, selezione, spunta, paginazione, csrf with context %}
 {% block titolo %}Offerte · {{ app_name }}{% endblock %}
 {% block contenuto %}
+{%- set importi = puo(utente, 'vedere_importi') -%}
 <div class="tr-panel">
   <div class="tr-intro">
     <aside class="tr-intro__aside">
@@ -13,7 +14,7 @@
     </aside>
     <div class="tr-intro__main">
       <h1 class="tr-h3 tr-intro__title">Le <em>offerte</em></h1>
-      <p class="tr-intro__lead">Tutte le offerte delle commesse che vedi, con la revisione che conta (l'accettata, altrimenti l'ultima), il totale e quanto resta da ordinare. Un'offerta nuova si crea qui sotto, scegliendo la commessa, oppure dalla commessa stessa nella scheda «Offerte e ordini».</p>
+      <p class="tr-intro__lead">Tutte le offerte delle commesse che vedi, con la revisione che conta (l'accettata, altrimenti l'ultima){% if importi %}, il totale e quanto resta da ordinare{% endif %}. Un'offerta nuova si crea qui sotto, scegliendo la commessa, oppure dalla commessa stessa nella scheda «Offerte e ordini».</p>
       <form method="get" aria-label="Filtri">
         <div class="pmo-grid">
           {{ campo("q", "Cerca", filtri.q, segnaposto="numero o titolo dell'offerta, codice o titolo della commessa", icona="search") }}
@@ -54,7 +55,7 @@
 <section class="pmo-section" aria-label="Elenco delle offerte">
   {% if righe %}
   <div class="tr-panel pmo-scroll"><table class="pmo-table">
-    <thead><tr><th>Offerta</th><th>Cliente</th><th>Commessa</th><th>Revisione</th><th class="pmo-num">Totale</th><th class="pmo-num">Residuo da ordinare</th><th class="pmo-num">Ordini</th></tr></thead>
+    <thead><tr><th>Offerta</th><th>Cliente</th><th>Commessa</th><th>Revisione</th>{% if importi %}<th class="pmo-num">Totale</th><th class="pmo-num">Residuo da ordinare</th>{% endif %}<th class="pmo-num">Ordini</th></tr></thead>
     <tbody>
     {% for r in righe %}
       {%- set o = r.offerta -%}
@@ -63,8 +64,8 @@
         <td>{{ o.cliente.nome if o.cliente else '-' }}</td>
         <td><a href="/pratiche/{{ o.pratica_id }}">{{ o.pratica.codice }}</a><p class="pmo-dato">{{ o.pratica.titolo }}</p></td>
         <td>{% if r.revisione %}rev. {{ r.revisione.numero_revisione }} · {{ r.revisione.etichetta_stato }}{% if r.revisione.data %}<p class="pmo-dato">{{ r.revisione.data | data }}</p>{% endif %}{% else %}-{% endif %}</td>
-        <td class="pmo-num">{{ (r.revisione.totale if r.revisione else none) | euro }}</td>
-        <td class="pmo-num">{{ r.residuo | euro if r.residuo is not none else '-' }}</td>
+        {% if importi %}<td class="pmo-num">{{ (r.revisione.totale if r.revisione else none) | euro }}</td>
+        <td class="pmo-num">{{ r.residuo | euro if r.residuo is not none else '-' }}</td>{% endif %}
         <td class="pmo-num">{{ r.ordini }}</td>
       </tr>
     {% endfor %}

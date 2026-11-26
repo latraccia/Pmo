@@ -822,3 +822,6 @@ a.pmo-title-link:focus-visible { outline: 2px solid var(--tr-brand-500); outline
 .pmo-lista-decisioni p { margin: 0 0 var(--tr-space-1); }
 .pmo-lista-decisioni form { display: inline; }
 .pmo-due-colonne { display: grid; gap: var(--tr-space-5); grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); align-items: start; }
+/* Elenco delle persone da aggiungere a un team: una per riga, filtrabile. */
+.pmo-candidati { display: grid; gap: var(--tr-space-2); max-height: 22rem; overflow-y: auto; }
+.pmo-candidati > [hidden] { display: none !important; }

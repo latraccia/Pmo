@@ -2,13 +2,16 @@
 {% from "_ds.html" import eyebrow, campo, selezione, spunta, paginazione, conformita with context %}
 {% block titolo %}Ordini · {{ app_name }}{% endblock %}
 {% block contenuto %}
+{%- set importi = puo(utente, 'vedere_importi') -%}
 <div class="tr-panel">
   <div class="tr-intro">
     <aside class="tr-intro__aside">
       {{ eyebrow("Ordini") }}
       <p class="tr-figure">
-        <span class="tr-figure__number">{{ ordinato | migliaia }}</span>
+        {% if importi %}<span class="tr-figure__number">{{ ordinato | migliaia }}</span>
         <span class="tr-figure__label tr-mono tr-mono--muted">migliaia di euro<br>ordinati</span>
+        {% else %}<span class="tr-figure__number">{{ pagina.totale }}</span>
+        <span class="tr-figure__label tr-mono tr-mono--muted">ordini</span>{% endif %}
       </p>
       <dl class="tr-facts">
         <div><dt>Ordini</dt><dd>{{ pagina.totale }}</dd></div>
@@ -39,16 +42,16 @@
 <section class="pmo-section" aria-label="Elenco degli ordini">
   {% if ordini %}
   <div class="tr-panel pmo-scroll"><table class="pmo-table">
-    <thead><tr><th>Ordine</th><th>Commessa</th><th>Cliente</th><th class="pmo-num">Totale</th><th>Conformità</th><th class="pmo-num">Residuo offerta</th><th>Avanzamento</th><th>Attesa</th></tr></thead>
+    <thead><tr><th>Ordine</th><th>Commessa</th><th>Cliente</th>{% if importi %}<th class="pmo-num">Totale</th>{% endif %}<th>Conformità</th>{% if importi %}<th class="pmo-num">Residuo offerta</th>{% endif %}<th>Avanzamento</th><th>Attesa</th></tr></thead>
     <tbody>
     {% for o in ordini %}
       <tr>
         <td><a class="pmo-title-cell" href="/ordini/{{ o.id }}">{{ o.nome }}</a> {% if o.integrazione %}<span class="tr-chip" title="La commessa ha già un ordine principale: questo si aggiunge">Integrazione</span>{% endif %}<p class="pmo-dato">{{ o.data_ordine | data }}</p>{% if o.stato_verifica == 'proposto' %} <span class="tr-status tr-status--warning">Da confermare</span>{% endif %}</td>
         <td><a href="/pratiche/{{ o.pratica_id }}">{{ o.pratica.codice }}</a><p class="pmo-dato">{{ o.pratica.titolo }}</p></td>
         <td>{{ o.pratica.cliente.nome if o.pratica.cliente else '-' }}</td>
-        <td class="pmo-num">{{ o.totale | euro }}</td>
+        {% if importi %}<td class="pmo-num">{{ o.totale | euro }}</td>{% endif %}
         <td>{{ conformita(o) }}</td>
-        <td class="pmo-num">{{ (o.esito_verifica or {}).get('residuo') | euro if (o.esito_verifica or {}).get('residuo') else '-' }}</td>
+        {% if importi %}<td class="pmo-num">{{ (o.esito_verifica or {}).get('residuo') | euro if (o.esito_verifica or {}).get('residuo') else '-' }}</td>{% endif %}
         <td>{{ o.etichetta_avanzamento }}</td>
         <td>{% if o.attesa != 'nessuna' %}{{ o.etichetta_attesa }}{% if o.attesa_dal %}<p class="pmo-dato">dal {{ o.attesa_dal | data }}</p>{% endif %}{% else %}-{% endif %}</td>
       </tr>

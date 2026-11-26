@@ -520,7 +520,7 @@ def aggiungi_evento(
         descrizione=descrizione,
         data_evento=quando,
         fonte_tipo=TipoFonte.MANUALE,
-        importo=_decimal(importo),
+        importo=_decimal(importo) if puo(utente, Azione.VEDERE_IMPORTI) else None,  # chi non vede gli importi non li scrive
         scadenza=_date(scadenza),
         created_by_user_id=utente.id,
     )

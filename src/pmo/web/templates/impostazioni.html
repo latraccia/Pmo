@@ -290,6 +290,7 @@
         {% call selezione("ruolo", "Ruolo") %}{% for r in ruoli %}<option value="{{ r }}" {{ 'selected' if r == 'operativo' }}>{{ ETICHETTE_RUOLO[r] }}</option>{% endfor %}{% endcall %}
       </div>
       {% if teams %}
+      <input type="hidden" name="con_team" value="1">
       <div class="tr-fieldset pmo-gruppo pmo-mt-4" role="group" aria-labelledby="g-team-nuovo">
         <span class="tr-fieldset__legend" id="g-team-nuovo">Team</span>
         <div class="pmo-checks">{% for t in teams if t.attivo %}{{ spunta("team_ids", t.nome, false, valore=t.id) }}{% endfor %}</div>
@@ -300,20 +301,25 @@
     </form>
   </section>
   <div class="tr-panel pmo-scroll pmo-scroll--stretto"><table class="pmo-table">
-    {#- Cinque colonne, così il pulsante Salva di ogni riga resta sempre sullo schermo. -#}
-    <thead><tr><th>Utente</th><th>Ruolo</th><th>Team</th><th>Opzioni</th><th><span class="tr-sr-only">Azioni</span></th></tr></thead>
+    {#- I team si gestiscono dalla pagina di ciascun team (Impostazioni › Team), non qui: con molti team la tabella
+        diventerebbe illeggibile. -#}
+    <thead><tr><th>Utente</th><th>Ruolo</th><th>Opzioni</th><th><span class="tr-sr-only">Azioni</span></th></tr></thead>
     <tbody>
     {% for u in utenti %}
       <tr><form method="post" action="/impostazioni/utenti">{{ csrf() }}<input type="hidden" name="user_id" value="{{ u.id }}"><input type="hidden" name="email" value="{{ u.email }}">
         <td>{{ campo("nome", "Nome", u.nome, compatto=true, affiancata=false, id="utente-nome-" ~ u.id) }}<p class="pmo-dato">{{ u.email }} · ultimo accesso {{ u.last_login_at | datadt }}</p></td>
         <td>{% call selezione("ruolo", "Ruolo", compatto=true, affiancata=false, id="utente-ruolo-" ~ u.id) %}{% for r in ruoli %}<option value="{{ r }}" {{ 'selected' if u.ruolo == r }}>{{ ETICHETTE_RUOLO[r] }}</option>{% endfor %}{% endcall %}</td>
-        <td><div class="pmo-checks">{% for t in teams if t.attivo or t in u.teams %}{{ spunta("team_ids", t.nome, t in u.teams, valore=t.id) }}{% else %}<span class="pmo-muted">Nessun team</span>{% endfor %}</div></td>
         <td><div class="pmo-checks">{{ spunta("attivo", "Attivo", u.attivo) }}{{ spunta("riceve_digest", "Notifica email", u.riceve_digest) }}</div></td>
-        <td><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Salva</button></td>
+        <td><div class="tr-btn-group"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit">Salva</button>
+          {% if u.id != utente.id %}<button class="tr-btn tr-btn--quiet tr-btn--sm" type="submit" form="elimina-utente-{{ u.id }}">Elimina</button>{% endif %}</div></td>
       </form></tr>
     {% endfor %}
     </tbody>
   </table></div>
+  {#- I moduli di eliminazione stanno fuori dalla tabella (un modulo non si annida in un altro). -#}
+  {% for u in utenti if u.id != utente.id %}
+  <form id="elimina-utente-{{ u.id }}" method="post" action="/impostazioni/utenti/{{ u.id }}/elimina" hidden data-conferma="Eliminare l'utente {{ u.email }}? Le commesse di cui è responsabile o sostituto restano senza; la cronologia resta, senza il suo nome. Per sospenderlo e basta, togli la spunta «Attivo».">{{ csrf() }}</form>
+  {% endfor %}
 {% endif %}
 
 {% if scheda == 'team' %}

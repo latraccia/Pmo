@@ -261,6 +261,10 @@ def test_il_server_rispetta_team_e_ruolo_dell_utente(dati, db):
         chiama(server, "cambia_stato_pratica", codice=dati["confermata"], stato="chiusa")
     assert chiama(server, "aggiungi_nota", codice=dati["confermata"], titolo="Sentito il cliente")["ok"]
     assert chiama(server, "stato_sistema")["utente"]["ruolo"] == "operativo"
+    # l'operativo non vede gli importi: né nell'elenco né nel dettaglio
+    assert "importi" not in elenco["pratiche"][0]
+    dettaglio = chiama(server, "dettaglio_pratica", codice=dati["confermata"])
+    assert "importi" not in dettaglio and all("importo" not in e for e in dettaglio["eventi"])
     assert db.get(Pratica, confermata.id) is not None
 
 

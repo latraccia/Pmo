@@ -29,13 +29,14 @@
 
 {%- macro tabella_righe(righe, base, modificabile=false, per_riga={}, totale=none, vuoto="Nessuna riga", articoli=[], listino={}) -%}
 {% if righe or modificabile %}
+{%- set importi = modificabile or puo(utente, 'vedere_importi') -%}
 {% if modificabile %}
 <p class="pmo-small pmo-righe__guida"><strong>Dal listino</strong>: scegli un articolo e la riga ne riprende codice, descrizione, prezzo e IVA. Codice e descrizione restano quelli del listino; prezzo, sconto e IVA si possono cambiare. Con <strong>Riga libera</strong> scrivi tutto a mano.</p>
 {% endif %}
 <div class="pmo-scroll"><table class="pmo-table pmo-righe">
   <thead><tr>
-    <th class="pmo-num">N.</th>{% if modificabile %}<th title="Articolo del listino di vendita (Impostazioni → Listino), oppure Riga libera">Dal listino</th>{% endif %}<th>Codice e descrizione</th><th class="pmo-num">Q.tà</th><th class="pmo-num">Prezzo (€)</th>
-    <th class="pmo-num">Sconto %</th><th class="pmo-num">IVA %</th><th class="pmo-num">Importo</th>{% if modificabile %}<th><span class="tr-sr-only">Azioni</span></th>{% endif %}
+    <th class="pmo-num">N.</th>{% if modificabile %}<th title="Articolo del listino di vendita (Impostazioni → Listino), oppure Riga libera">Dal listino</th>{% endif %}<th>Codice e descrizione</th><th class="pmo-num">Q.tà</th>{% if importi %}<th class="pmo-num">Prezzo (€)</th>
+    <th class="pmo-num">Sconto %</th><th class="pmo-num">IVA %</th><th class="pmo-num">Importo</th>{% endif %}{% if modificabile %}<th><span class="tr-sr-only">Azioni</span></th>{% endif %}
   </tr></thead>
   <tbody>
   {% for r in righe %}
@@ -57,12 +58,12 @@
       </td>
       {% else %}
       <td class="pmo-num">{{ r.posizione }}</td>
-      <td>{% if r.modulo %}<span class="pmo-dato">{{ r.modulo }}</span><br>{% endif %}{{ r.descrizione or '-' }}{% for a in avvisi %}<p class="pmo-riga__avviso">{{ a }}</p>{% endfor %}{% if r.stato_verifica == 'proposto' %}<p class="pmo-riga__avviso">Riga letta dal documento, da controllare</p>{% endif %}</td>
+      <td>{% if r.modulo %}<span class="pmo-dato">{{ r.modulo }}</span><br>{% endif %}{{ r.descrizione or '-' }}{% for a in avvisi if importi %}<p class="pmo-riga__avviso">{{ a }}</p>{% endfor %}{% if r.stato_verifica == 'proposto' %}<p class="pmo-riga__avviso">Riga letta dal documento, da controllare</p>{% endif %}</td>
       <td class="pmo-num">{{ r.quantita | numero }}</td>
-      <td class="pmo-num">{{ r.prezzo_unitario | euro }}</td>
+      {% if importi %}<td class="pmo-num">{{ r.prezzo_unitario | euro }}</td>
       <td class="pmo-num">{{ r.sconto_pct | numero }}</td>
       <td class="pmo-num">{{ r.aliquota_iva | numero }}</td>
-      <td class="pmo-num">{{ r.importo | euro }}</td>
+      <td class="pmo-num">{{ r.importo | euro }}</td>{% endif %}
       {% endif %}
     </tr>
   {% endfor %}
@@ -80,7 +81,7 @@
     </tr>
   {% endif %}
   </tbody>
-  {% if totale is not none %}
+  {% if totale is not none and importi %}
   <tfoot><tr><th colspan="{{ 7 if modificabile else 6 }}" class="pmo-num">Totale netto</th><th class="pmo-num">{{ totale | euro }}</th>{% if modificabile %}<th></th>{% endif %}</tr></tfoot>
   {% endif %}
 </table></div>

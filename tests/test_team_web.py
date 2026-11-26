@@ -142,11 +142,30 @@ def test_amministratore_gestisce_team_e_ruoli(client, scenario, db):
     assert r.status_code == 303
     db.expire_all()
     op = db.get(User, op.id)
-    assert op.ruolo == "responsabile" and {t.nome for t in op.teams} == {"Alfa", "Gamma"}
+    # la riga dell'elenco utenti non tocca più i team: si gestiscono dalla pagina del team
+    assert op.ruolo == "responsabile" and {t.nome for t in op.teams} == {"Alfa"}
+    pagina = client.get("/impostazioni?scheda=utenti").text
+    assert 'name="team_ids"' in pagina.split("<table")[0] and 'name="team_ids"' not in pagina.split("<table")[1]
+    # più persone insieme nel team
+    altri = [u for u in db.scalars(select(User).where(User.id != op.id)).all()][:2]
+    r = client.post(f"/impostazioni/team/{gamma.id}/membri", data={"csrf_token": csrf, "user_id": [str(op.id), *(str(u.id) for u in altri)]})
+    assert r.status_code == 303
+    db.expire_all()
+    assert {t.nome for t in db.get(User, op.id).teams} == {"Alfa", "Gamma"} and len(db.get(Team, gamma.id).membri) == 3
     # un ruolo inventato diventa "operativo"
     client.post("/impostazioni/utenti", data={"csrf_token": csrf, "user_id": str(op.id), "email": op.email, "ruolo": "ceo", "attivo": "1"})
     db.expire_all()
     assert db.get(User, op.id).ruolo == "operativo"
+    # eliminazione dall'elenco (non di sé stessi)
+    op_id = op.id
+    assert f'action="/impostazioni/utenti/{op_id}/elimina"' in client.get("/impostazioni?scheda=utenti").text
+    assert client.post(f"/impostazioni/utenti/{op_id}/elimina", data={"csrf_token": csrf}).status_code == 303
+    db.expire_all()
+    assert db.get(User, op_id) is None
+    io = db.scalar(select(User).where(User.email == "admin@latraccia.it"))
+    client.post(f"/impostazioni/utenti/{io.id}/elimina", data={"csrf_token": csrf})
+    db.expire_all()
+    assert db.get(User, io.id) is not None
 
 
 def test_utente_senza_team_vede_l_avviso(client, scenario, db):

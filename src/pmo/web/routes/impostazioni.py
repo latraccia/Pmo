@@ -22,6 +22,7 @@ from pmo.db.models import (
 from pmo.permessi import Azione, Ruolo, filtra_pratiche, puo, ruolo_valido
 from pmo.rules.definitions import assicura_regole
 from pmo.services import priorita as priorita_svc
+from pmo.services import utenti as utenti_svc
 from pmo.services.impostazioni import get_impostazione, set_impostazione
 from pmo.services.mcp_guida import contesto_guida
 from pmo.web.deps import flash, get_db, redirect, render, richiede, utente_corrente, verifica_csrf
@@ -202,6 +203,7 @@ def utente_salva(
     attivo: str = Form(""),
     riceve_digest: str = Form(""),
     team_ids: list[int] = Form([]),
+    con_team: str = Form(""),
     session: Session = Depends(get_db, scope="function"),
     utente: User = Depends(gestione_utenti),
 ):
@@ -215,13 +217,28 @@ def utente_salva(
     u.ruolo = (ruolo_valido(ruolo) or Ruolo.OPERATIVO).value
     u.attivo = bool(attivo) or u.id is None
     u.riceve_digest = bool(riceve_digest)
-    u.teams = list(session.scalars(select(Team).where(Team.id.in_(team_ids or [0]))).all())
+    if con_team:
+        u.teams = list(session.scalars(select(Team).where(Team.id.in_(team_ids or [0]))).all())
     if u.id == utente.id:
         # Nessuno si toglie da solo la possibilità di gestire gli utenti, né si disattiva.
         if not puo(u, Azione.GESTIRE_UTENTI):
             u.ruolo = utente.ruolo
         u.attivo = True
     flash(request, f"Utente {u.email} salvato.")
+    return redirect("/impostazioni?scheda=utenti")
+
+
+@router.post("/impostazioni/utenti/{user_id}/elimina", dependencies=[Depends(verifica_csrf)])
+def utente_elimina(request: Request, user_id: int, session: Session = Depends(get_db, scope="function"), utente: User = Depends(gestione_utenti)):
+    persona = session.get(User, user_id)
+    if persona is None:
+        raise HTTPException(status_code=404)
+    try:
+        utenti_svc.elimina_utente(session, persona, utente)
+    except utenti_svc.ErroreUtenti as exc:
+        flash(request, str(exc), "errore")
+        return redirect("/impostazioni?scheda=utenti")
+    flash(request, f"Utente {persona.email} eliminato.")
     return redirect("/impostazioni?scheda=utenti")
 
 
@@ -301,14 +318,19 @@ def team_salva(
 
 
 @router.post("/impostazioni/team/{team_id}/membri", dependencies=[Depends(verifica_csrf)])
-def team_aggiungi_membro(request: Request, team_id: int, user_id: int = Form(...), session: Session = Depends(get_db, scope="function"), utente: User = Depends(gestione_utenti)):
+def team_aggiungi_membro(request: Request, team_id: int, user_id: list[int] = Form([]), session: Session = Depends(get_db, scope="function"), utente: User = Depends(gestione_utenti)):
+    """Aggiunge al team una o più persone (selezione multipla)."""
     team = session.get(Team, team_id)
-    persona = session.get(User, user_id)
-    if team is None or persona is None:
+    if team is None:
         raise HTTPException(status_code=404)
-    if persona not in team.membri:
-        team.membri.append(persona)
-    flash(request, f"{persona.nome or persona.email} aggiunto al team '{team.nome}'.")
+    persone = [p for p in session.scalars(select(User).where(User.id.in_(user_id or [0]))).all() if p not in team.membri]
+    team.membri.extend(persone)
+    if not persone:
+        flash(request, "Scegli almeno una persona da aggiungere.", "avviso")
+    elif len(persone) == 1:
+        flash(request, f"{persone[0].nome or persone[0].email} aggiunto al team '{team.nome}'.")
+    else:
+        flash(request, f"{len(persone)} persone aggiunte al team '{team.nome}'.")
     return _vai_al_team(team.id)
 
 

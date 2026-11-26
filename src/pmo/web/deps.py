@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from jinja2 import pass_context
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -307,9 +308,23 @@ def _versione_statici() -> str:
     return str(max(tempi) // 1_000_000_000) if tempi else "0"
 
 
+def _riservato(filtro):  # noqa: ANN001, ANN202
+    """Un filtro d'importo che, per chi non può vedere gli importi, scrive «riservato»: una rete di sicurezza per gli
+    importi che un modello mostrasse senza controllare il permesso."""
+
+    @pass_context
+    def filtrato(contesto, valore):  # noqa: ANN001, ANN202
+        utente = contesto.get("utente")
+        if isinstance(utente, User) and not puo(utente, Azione.VEDERE_IMPORTI):
+            return "riservato"
+        return filtro(valore)
+
+    return filtrato
+
+
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.filters.update(
-    {"data": f_data, "datadt": f_datadt, "ora": f_ora, "euro": f_euro, "numero": f_numero, "campo": f_campo, "migliaia": f_migliaia, "contatori": f_contatori, "esecuzione": f_esecuzione, "stato": f_stato, "evento": f_evento, "giorni_fa": f_giorni_fa}
+    {"data": f_data, "datadt": f_datadt, "ora": f_ora, "euro": _riservato(f_euro), "numero": f_numero, "campo": f_campo, "migliaia": _riservato(f_migliaia), "contatori": f_contatori, "esecuzione": f_esecuzione, "stato": f_stato, "evento": f_evento, "giorni_fa": f_giorni_fa}
 )
 templates.env.globals["asset_v"] = _versione_statici()
 templates.env.globals["ETICHETTE_STATO"] = ETICHETTE_STATO

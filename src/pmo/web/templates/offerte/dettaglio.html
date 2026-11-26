@@ -5,20 +5,23 @@
 {% block titolo %}{{ offerta.nome }} · {{ pratica.codice }} · {{ app_name }}{% endblock %}
 {% block contenuto %}
 {%- set modificabile = puo(utente, 'gestire_ordini') -%}
+{%- set importi = puo(utente, 'vedere_importi') -%}
 <div class="tr-panel">
   <div class="tr-intro">
     <aside class="tr-intro__aside">
       {{ eyebrow("Offerta", pratica.codice) }}
       <p class="tr-figure">
-        <span class="tr-figure__number">{{ (revisione.totale if revisione else 0) | migliaia }}</span>
+        {% if importi %}<span class="tr-figure__number">{{ (revisione.totale if revisione else 0) | migliaia }}</span>
         <span class="tr-figure__label tr-mono tr-mono--muted">migliaia di euro<br>rev. {{ revisione.numero_revisione if revisione else '-' }}</span>
+        {% else %}<span class="tr-figure__number">{{ revisione.righe | length if revisione else 0 }}</span>
+        <span class="tr-figure__label tr-mono tr-mono--muted">righe<br>rev. {{ revisione.numero_revisione if revisione else '-' }}</span>{% endif %}
       </p>
       <dl class="tr-facts">
         <div><dt>Cliente</dt><dd>{{ offerta.cliente.nome if offerta.cliente else 'Da indicare' }}</dd></div>
         <div><dt>Numero</dt><dd>{{ offerta.numero or '-' }}</dd></div>
         <div><dt>Revisioni</dt><dd>{{ offerta.revisioni | length }}</dd></div>
         <div><dt>Accettata</dt><dd>{{ ('rev. ' ~ offerta.revisione_accettata.numero_revisione) if offerta.revisione_accettata else 'Nessuna' }}</dd></div>
-        {% if revisione and revisione.stato == 'accettata' %}<div><dt>Residuo da ordinare</dt><dd>{{ residuo | euro }}</dd></div>{% endif %}
+        {% if importi and revisione and revisione.stato == 'accettata' %}<div><dt>Residuo da ordinare</dt><dd>{{ residuo | euro }}</dd></div>{% endif %}
       </dl>
     </aside>
     <div class="tr-intro__main">
@@ -69,10 +72,10 @@
 <section class="tr-card pmo-section" aria-labelledby="t-righe-offerta">
   <div class="tr-card__head">
     <h2 class="tr-card__title" id="t-righe-offerta">Le <em>righe</em></h2>
-    <span class="tr-card__aside">importi netti, IVA esclusa</span>
+    {% if importi %}<span class="tr-card__aside">importi netti, IVA esclusa</span>{% endif %}
   </div>
   {{ tabella_righe(revisione.righe, "/revisioni/" ~ revisione.id, modificabile=modificabile, totale=revisione.totale, vuoto="Nessuna riga", articoli=articoli, listino=listino) }}
-  {% if revisione.stato == 'accettata' and revisione.righe %}
+  {% if importi and revisione.stato == 'accettata' and revisione.righe %}
   <div class="tr-datatable pmo-mt-5">
     {% for r in revisione.righe %}
     <div class="tr-datatable__row"><span class="tr-datatable__label">Residuo {{ r.modulo or r.posizione }}</span><span class="tr-datatable__value">{{ residui.get(r.id) | euro }}</span></div>
@@ -84,7 +87,7 @@
 <section class="tr-card pmo-section" aria-labelledby="t-ordini-offerta">
   <div class="tr-card__head"><h2 class="tr-card__title" id="t-ordini-offerta">Gli <em>ordini</em> su questa revisione</h2></div>
   {% if ordini %}
-  <ul class="pmo-list">{% for o in ordini %}<li><a class="pmo-voce__titolo" href="/ordini/{{ o.id }}">{{ o.nome }}</a> {{ conformita(o) }} <span class="pmo-meta">{{ o.totale | euro }}</span></li>{% endfor %}</ul>
+  <ul class="pmo-list">{% for o in ordini %}<li><a class="pmo-voce__titolo" href="/ordini/{{ o.id }}">{{ o.nome }}</a> {{ conformita(o) }}{% if importi %} <span class="pmo-meta">{{ o.totale | euro }}</span>{% endif %}</li>{% endfor %}</ul>
   {% else %}<p class="tr-card__empty">Nessun ordine</p>{% endif %}
   {% if modificabile and ordinabile %}
   <details class="pmo-details pmo-mt-5" {{ 'open' if not ordini and revisione.stato == 'accettata' }}>

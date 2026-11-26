@@ -52,11 +52,20 @@
   <p class="tr-card__empty">Nessun membro: aggiungi le persone che lavorano su queste commesse</p>
   {% endif %}
   {% if candidati %}
-  <form method="post" action="/impostazioni/team/{{ team.id }}/membri" class="pmo-bar pmo-mt-4">
-    {{ csrf() }}
-    {% call selezione("user_id", "Persona", compatto=true) %}{% for u in candidati %}<option value="{{ u.id }}">{{ u.nome or u.email }}</option>{% endfor %}{% endcall %}
-    <div class="tr-btn-group"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit"><span class="tr-icon tr-icon--plus" aria-hidden="true"></span><span>Aggiungi</span></button></div>
-  </form>
+  <details class="pmo-details pmo-mt-5">
+    <summary><span class="pmo-details__label">Aggiungi persone · {{ candidati | length }} disponibili</span></summary>
+    <form method="post" action="/impostazioni/team/{{ team.id }}/membri" class="pmo-details__body">
+      {{ csrf() }}
+      <div class="tr-field tr-field--compact tr-field--with-prefix pmo-field--wide pmo-mt-4">
+        <input class="tr-field__control" type="search" data-filtra=".pmo-candidati label" placeholder="Filtra per nome o email" aria-label="Filtra le persone">
+        <span class="tr-field__prefix"><span class="tr-icon tr-icon--search" aria-hidden="true"></span></span>
+      </div>
+      <div class="pmo-checks pmo-candidati pmo-mt-4">
+        {% for u in candidati %}<label class="pmo-check" data-testo="{{ (u.nome ~ ' ' ~ u.email) | lower }}"><input type="checkbox" name="user_id" value="{{ u.id }}"><span>{{ u.nome or u.email }} <span class="pmo-muted pmo-small">{{ u.email }} · {{ ETICHETTE_RUOLO.get(u.ruolo, u.ruolo) }}</span></span></label>{% endfor %}
+      </div>
+      <div class="tr-card__foot"><button class="tr-btn tr-btn--secondary tr-btn--sm" type="submit"><span class="tr-icon tr-icon--plus" aria-hidden="true"></span><span>Aggiungi le persone scelte</span></button></div>
+    </form>
+  </details>
   {% endif %}
 </section>
 

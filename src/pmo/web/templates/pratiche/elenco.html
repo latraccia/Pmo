@@ -21,7 +21,7 @@
         <div><dt>Il cliente aspetta noi</dt><dd>{% if riepilogo.con_richieste %}<a href="/pratiche?azione=risposta">{{ riepilogo.con_richieste }}</a>{% else %}0{% endif %}</dd></div>
         <div><dt>Noi aspettiamo lui</dt><dd>{% if riepilogo.con_attese %}<a href="/pratiche?azione=attesa_cliente">{{ riepilogo.con_attese }}</a>{% else %}0{% endif %}</dd></div>
         <div><dt>Azioni da fare</dt><dd>{% if riepilogo.con_azioni %}<a href="/pratiche?azione=qualsiasi">{{ riepilogo.con_azioni }}</a>{% else %}0{% endif %}</dd></div>
-        <div><dt>Ordinato</dt><dd>{{ riepilogo.ordinato | euro if riepilogo.ordinato else '-' }}</dd></div>
+        {% if puo(utente, 'vedere_importi') %}<div><dt>Ordinato</dt><dd>{{ riepilogo.ordinato | euro if riepilogo.ordinato else '-' }}</dd></div>{% endif %}
       </dl>
     </aside>
 
@@ -163,7 +163,7 @@
               <div class="tr-datatable__row"><span class="tr-datatable__label">Ultima attività</span><span class="tr-datatable__value">{{ p.ultimo_evento_at | data }}{% if p.ultimo_evento_at %} · {{ p.ultimo_evento_at | giorni_fa }}{% endif %}</span></div>
               <div class="tr-datatable__row"><span class="tr-datatable__label">In fase da</span><span class="tr-datatable__value">{{ p.stato_dal | giorni_fa }}</span></div>
               <div class="tr-datatable__row"><span class="tr-datatable__label">Scadenza</span><span class="tr-datatable__value">{{ p.data_scadenza | data }}</span></div>
-              <div class="tr-datatable__row"><span class="tr-datatable__label">Ordinato</span><span class="tr-datatable__value">{{ p.importo_ordine | euro }}</span></div>
+              {% if puo(utente, 'vedere_importi') %}<div class="tr-datatable__row"><span class="tr-datatable__label">Ordinato</span><span class="tr-datatable__value">{{ p.importo_ordine | euro }}</span></div>{% endif %}
               {% if aperti %}<div class="tr-datatable__row"><span class="tr-datatable__label">Solleciti aperti</span><span class="tr-datatable__value">{{ aperti | length }}</span></div>{% endif %}
             </div>
           </div>

@@ -428,5 +428,17 @@
     if (e.target.tagName === 'DIALOG' && e.target.id !== 'pmo-scelta' && e.target.hasAttribute('data-semplice')) { e.target.close(); }
   });
 
+  /* ---- Filtro di un elenco di spunte: [data-filtra="selettore"] nasconde le voci il cui data-testo non contiene
+     tutte le parole scritte. */
+  document.addEventListener('input', function (e) {
+    var sel = e.target.getAttribute && e.target.getAttribute('data-filtra');
+    if (!sel) { return; }
+    var parole = e.target.value.toLowerCase().split(/\s+/).filter(Boolean);
+    Array.prototype.forEach.call(document.querySelectorAll(sel), function (voce) {
+      var testo = voce.getAttribute('data-testo') || voce.textContent.toLowerCase();
+      voce.hidden = !parole.every(function (p) { return testo.indexOf(p) !== -1; });
+    });
+  });
+
   window.pmoToast = nuovoToast;
 })();

@@ -5,6 +5,7 @@
 {% block titolo %}{{ ordine.nome }} · {{ pratica.codice }} · {{ app_name }}{% endblock %}
 {% block contenuto %}
 {%- set modificabile = puo(utente, 'gestire_ordini') -%}
+{%- set importi = puo(utente, 'vedere_importi') -%}
 {%- set esito = ordine.esito_verifica or {} -%}
 {%- set rev = confronto.revisione -%}
 <div class="tr-panel">
@@ -12,14 +13,16 @@
     <aside class="tr-intro__aside">
       {{ eyebrow("Ordine", pratica.codice) }}
       <p class="tr-figure">
-        <span class="tr-figure__number">{{ ordine.totale | migliaia }}</span>
+        {% if importi %}<span class="tr-figure__number">{{ ordine.totale | migliaia }}</span>
         <span class="tr-figure__label tr-mono tr-mono--muted">migliaia di euro<br>ordinati</span>
+        {% else %}<span class="tr-figure__number">{{ ordine.righe | length }}</span>
+        <span class="tr-figure__label tr-mono tr-mono--muted">righe<br>ordinate</span>{% endif %}
       </p>
       <dl class="tr-facts">
         <div><dt>Numero</dt><dd>{{ ordine.numero or '-' }}</dd></div>
         <div><dt>Data</dt><dd>{{ ordine.data_ordine | data }}</dd></div>
         <div><dt>Offerta</dt><dd>{% if rev %}<a href="/offerte/{{ rev.offerta_id }}?rev={{ rev.numero_revisione }}">{{ rev.nome }}</a>{% else %}Nessuna{% endif %}</dd></div>
-        <div><dt>Residuo dell'offerta</dt><dd>{{ esito.residuo | euro if esito.residuo else '-' }}</dd></div>
+        {% if importi %}<div><dt>Residuo dell'offerta</dt><dd>{{ esito.residuo | euro if esito.residuo else '-' }}</dd></div>{% endif %}
         <div><dt>Avanzamento</dt><dd>{{ ordine.etichetta_avanzamento }}</dd></div>
       </dl>
     </aside>
@@ -56,7 +59,7 @@
   <p class="tr-card__empty">Aggiungi le righe: la verifica contro l'offerta si rifà a ogni modifica.</p>
   {% else %}
     {% if ordine.conformita == 'conforme' %}
-    <p class="tr-body">L'ordine corrisponde all'offerta {{ esito.revisione }}{% if ordine.parziale %}: è <strong>parziale</strong>, restano da ordinare {{ esito.residuo | euro }}, senza attività autorizzate{% endif %}.</p>
+    <p class="tr-body">L'ordine corrisponde all'offerta {{ esito.revisione }}{% if ordine.parziale %}: è <strong>parziale</strong>{% if importi %}, restano da ordinare {{ esito.residuo | euro }}{% endif %}, senza attività autorizzate{% endif %}.</p>
     {% endif %}
     {% if esito.non_determinabile %}
     <ul class="pmo-list">{% for m in esito.non_determinabile %}<li>{{ m }}</li>{% endfor %}</ul>
@@ -91,7 +94,7 @@
 <section class="tr-card pmo-section" aria-labelledby="t-righe">
   <div class="tr-card__head">
     <h2 class="tr-card__title" id="t-righe">Le <em>righe</em></h2>
-    <span class="tr-card__aside">importi netti, IVA esclusa</span>
+    {% if importi %}<span class="tr-card__aside">importi netti, IVA esclusa</span>{% endif %}
   </div>
   {{ tabella_righe(ordine.righe, "/ordini/" ~ ordine.id, modificabile=modificabile, per_riga=confronto.per_riga, totale=ordine.totale, vuoto="Nessuna riga", articoli=articoli, listino=listino) }}
 </section>
@@ -104,22 +107,22 @@
   </div>
   {% if rev %}
   <div class="pmo-scroll"><table class="pmo-table">
-    <thead><tr><th>Riga d'offerta</th><th class="pmo-num">Q.tà offerta</th><th class="pmo-num">Importo offerto</th><th>In questo ordine</th><th class="pmo-num">Altri ordini</th><th class="pmo-num">Residuo</th></tr></thead>
+    <thead><tr><th>Riga d'offerta</th><th class="pmo-num">Q.tà offerta</th>{% if importi %}<th class="pmo-num">Importo offerto</th>{% endif %}<th>In questo ordine</th>{% if importi %}<th class="pmo-num">Altri ordini</th><th class="pmo-num">Residuo</th>{% endif %}</tr></thead>
     <tbody>
     {% for c in confronto.righe %}
       <tr{% if c.ordine and confronto.per_riga.get(c.ordine[0].id) %} class="pmo-riga--scostamento"{% endif %}>
         <td>{{ c.offerta.modulo ~ ' · ' if c.offerta.modulo }}{{ c.offerta.descrizione }}</td>
         <td class="pmo-num">{{ c.offerta.quantita | numero }}</td>
-        <td class="pmo-num">{{ c.offerta.importo | euro }}</td>
-        <td>{% for r in c.ordine %}{{ r.quantita | numero }} × {{ r.prezzo_netto | euro }} = {{ r.importo | euro }}{% if not loop.last %}<br>{% endif %}{% else %}<span class="pmo-muted">Non ordinata</span>{% endfor %}</td>
-        <td class="pmo-num">{{ c.altri_ordini | euro if c.altri_ordini else '-' }}</td>
-        <td class="pmo-num">{% if c.residuo %}{{ c.residuo | euro }}{% else %}0{% endif %}</td>
+        {% if importi %}<td class="pmo-num">{{ c.offerta.importo | euro }}</td>{% endif %}
+        <td>{% for r in c.ordine %}{{ r.quantita | numero }}{% if importi %} × {{ r.prezzo_netto | euro }} = {{ r.importo | euro }}{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="pmo-muted">Non ordinata</span>{% endfor %}</td>
+        {% if importi %}<td class="pmo-num">{{ c.altri_ordini | euro if c.altri_ordini else '-' }}</td>
+        <td class="pmo-num">{% if c.residuo %}{{ c.residuo | euro }}{% else %}0{% endif %}</td>{% endif %}
       </tr>
     {% endfor %}
     {% for r in confronto.senza_offerta %}
       <tr class="pmo-riga--scostamento">
-        <td><span class="pmo-muted">Non prevista dall'offerta</span></td><td></td><td></td>
-        <td>{{ r.modulo ~ ' · ' if r.modulo }}{{ r.descrizione }}: {{ r.importo | euro }}</td><td></td><td></td>
+        <td><span class="pmo-muted">Non prevista dall'offerta</span></td><td></td>{% if importi %}<td></td>{% endif %}
+        <td>{{ r.modulo ~ ' · ' if r.modulo }}{{ r.descrizione }}{% if importi %}: {{ r.importo | euro }}{% endif %}</td>{% if importi %}<td></td><td></td>{% endif %}
       </tr>
     {% endfor %}
     </tbody>

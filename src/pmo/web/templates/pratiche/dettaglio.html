@@ -10,7 +10,9 @@
 
 {#- La cifra che riassume la pratica e' l'importo piu' avanzato (fatturato, ordine,
     offerta, stima); se non ce n'e' nessuno, il numero di eventi registrati. -#}
-{%- if pratica.importo_fatturato %}{% set cifra, etichetta = pratica.importo_fatturato | migliaia, "migliaia di euro<br>fatturati" %}
+{%- set importi = puo(utente, 'vedere_importi') -%}
+{%- if not importi %}{% set cifra, etichetta = eventi | length, "eventi<br>registrati" %}
+{%- elif pratica.importo_fatturato %}{% set cifra, etichetta = pratica.importo_fatturato | migliaia, "migliaia di euro<br>fatturati" %}
 {%- elif pratica.importo_ordine %}{% set cifra, etichetta = pratica.importo_ordine | migliaia, "migliaia di euro<br>ordinati" %}
 {%- elif pratica.importo_offerta %}{% set cifra, etichetta = pratica.importo_offerta | migliaia, "migliaia di euro<br>offerti" %}
 {%- elif pratica.importo_stima %}{% set cifra, etichetta = pratica.importo_stima | migliaia, "migliaia di euro<br>stimati" %}
@@ -162,7 +164,7 @@
       <li class="tr-timeline__event">
         <time class="tr-timeline__when" datetime="{{ e.data_evento.isoformat() }}">{{ e.data_evento | data }}</time>
         <div class="tr-timeline__body">
-          <p class="tr-timeline__title">{{ e.titolo }}{% if e.importo %} · {{ e.importo | euro }}{% endif %}{% if e.scadenza %} · scadenza {{ e.scadenza | data }}{% endif %}</p>
+          <p class="tr-timeline__title">{{ e.titolo }}{% if e.importo and importi %} · {{ e.importo | euro }}{% endif %}{% if e.scadenza %} · scadenza {{ e.scadenza | data }}{% endif %}</p>
           {% if e.descrizione %}<p class="tr-timeline__text pmo-text">{{ e.descrizione }}</p>{% endif %}
           <div class="tr-timeline__meta">
             {% if e.stato_verifica == 'proposto' %}{{ da_confermare("Proposto") }}{% elif e.stato_verifica == 'rifiutato' %}<span class="tr-status">Scartato</span>{% endif %}
@@ -194,7 +196,7 @@
           <div class="pmo-grid">
             {% call selezione("tipo", "Tipo") %}{% for k, v in tipi_evento %}<option value="{{ k }}">{{ v }}</option>{% endfor %}{% endcall %}
             {{ campo("data_evento", "Data", oggi.isoformat(), tipo="date") }}
-            {{ campo("importo", "Importo (€)", segnaposto="12.000,00") }}
+            {% if importi %}{{ campo("importo", "Importo (€)", segnaposto="12.000,00") }}{% endif %}
             {{ campo("scadenza", "Scadenza implicata", tipo="date") }}
           </div>
           {{ campo("titolo", "Titolo", obbligatorio=true, segnaposto="es. Ordine n. 12 ricevuto") }}
@@ -356,13 +358,13 @@
   <section class="tr-card pmo-vista" id="vista-ordini" role="tabpanel" aria-labelledby="tab-ordini">
     <div class="tr-card__head">
       <h2 class="tr-card__title">Offerte e <em>ordini</em></h2>
-      <span class="tr-card__aside">importi netti, IVA esclusa</span>
+      {% if importi %}<span class="tr-card__aside">importi netti, IVA esclusa</span>{% endif %}
     </div>
     {%- set gestione_ordini = puo(utente, 'gestire_ordini') -%}
     {{ eyebrow("Offerte", pratica.offerte | length) }}
     {% if pratica.offerte %}
     <div class="pmo-scroll"><table class="pmo-table">
-      <thead><tr><th>Offerta</th><th>Cliente</th><th>Revisione</th><th>Stato</th><th class="pmo-num">Totale</th><th class="pmo-num">Residuo da ordinare</th></tr></thead>
+      <thead><tr><th>Offerta</th><th>Cliente</th><th>Revisione</th><th>Stato</th>{% if importi %}<th class="pmo-num">Totale</th><th class="pmo-num">Residuo da ordinare</th>{% endif %}</tr></thead>
       <tbody>
       {% for o in pratica.offerte %}
         {%- set r = o.revisione_accettata or o.ultima_revisione -%}
@@ -371,8 +373,8 @@
           <td>{{ o.cliente.nome if o.cliente else '-' }}</td>
           <td>{{ ('rev. ' ~ r.numero_revisione) if r else '-' }}</td>
           <td>{{ r.etichetta_stato if r else '-' }}</td>
-          <td class="pmo-num">{{ (r.totale if r else none) | euro }}</td>
-          <td class="pmo-num">{{ residui_offerte.get(r.id) | euro if r and r.id in residui_offerte else '-' }}</td>
+          {% if importi %}<td class="pmo-num">{{ (r.totale if r else none) | euro }}</td>
+          <td class="pmo-num">{{ residui_offerte.get(r.id) | euro if r and r.id in residui_offerte else '-' }}</td>{% endif %}
         </tr>
       {% endfor %}
       </tbody>
@@ -397,14 +399,14 @@
     <div class="pmo-mt-6">{{ eyebrow("Ordini", pratica.ordini | length) }}</div>
     {% if pratica.ordini %}
     <div class="pmo-scroll"><table class="pmo-table">
-      <thead><tr><th>Ordine</th><th class="pmo-num">Totale</th><th>Conformità</th><th class="pmo-num">Residuo offerta</th><th>Avanzamento</th><th>Attesa</th></tr></thead>
+      <thead><tr><th>Ordine</th>{% if importi %}<th class="pmo-num">Totale</th>{% endif %}<th>Conformità</th>{% if importi %}<th class="pmo-num">Residuo offerta</th>{% endif %}<th>Avanzamento</th><th>Attesa</th></tr></thead>
       <tbody>
       {% for o in pratica.ordini %}
         <tr>
           <td><a class="pmo-title-cell" href="/ordini/{{ o.id }}">{{ o.nome }}</a> {% if o.integrazione %}<span class="tr-chip" title="La commessa ha già un ordine principale: questo si aggiunge">Integrazione</span>{% endif %}<p class="pmo-dato">{{ o.data_ordine | data }}</p>{% if o.stato_verifica == 'proposto' %} {{ da_confermare() }}{% elif o.righe | selectattr("proposta") | list %} {{ da_confermare("Righe da controllare") }}{% endif %}</td>
-          <td class="pmo-num">{{ o.totale | euro }}</td>
+          {% if importi %}<td class="pmo-num">{{ o.totale | euro }}</td>{% endif %}
           <td>{{ conformita(o) }}</td>
-          <td class="pmo-num">{{ (o.esito_verifica or {}).get('residuo') | euro if (o.esito_verifica or {}).get('residuo') else '-' }}</td>
+          {% if importi %}<td class="pmo-num">{{ (o.esito_verifica or {}).get('residuo') | euro if (o.esito_verifica or {}).get('residuo') else '-' }}</td>{% endif %}
           <td>{{ o.etichetta_avanzamento }}</td>
           <td>{{ o.etichetta_attesa if o.attesa != 'nessuna' else '-' }}</td>
         </tr>
