@@ -80,7 +80,7 @@ Il tag può stare ovunque nell'oggetto e sopravvive ai "Re:" e agli inoltri. Lo 
 | `pmo caselle collega` | collega una casella dal terminale (apre il browser) |
 | `pmo caselle cartella EMAIL URL` | aggiunge una cartella Drive da monitorare |
 | `pmo utenti aggiungi EMAIL [--ruolo R]` | abilita un utente (`--admin` equivale a `--ruolo amministratore`) |
-| `pmo utenti importa [FILE] [--scrivi]` | crea e aggiorna gli utenti da `data/import/utenti.csv` (senza `--scrivi` è una prova a vuoto) |
+| `pmo utenti importa [FILE] [--aggiorna] [--scrivi]` | crea gli utenti di `data/import/utenti.csv` che mancano (con `--aggiorna` anche nome, ruolo e team di chi c'è già; senza `--scrivi` è una prova a vuoto) |
 | `pmo team crea NOME` · `pmo team aggiungi NOME EMAIL` · `pmo team togli NOME EMAIL` · `pmo team elenco` | gestisce i team |
 | `pmo applicazioni esporta\|importa [FILE] [--scrivi]` | le applicazioni (macro aree: Gepadial, Lurto…) da e verso `data/import/applicazioni.csv` |
 | `pmo applicazioni abbina [FILE] [--applica] [--scrivi]` | propone l'applicazione di ogni commessa in un CSV da rivedere, poi assegna quelle confermate |

@@ -56,58 +56,53 @@ utenti:
 #     membri: [rantezza@latraccia.it, fnicoletti@latraccia.it]
 team: []
 
+# Applicazioni: le macro aree di prodotto, come nel gestionale (Gepadial, Lurto, Integrazioni…).
+# Si gestiscono anche da Impostazioni -> Applicazioni o con `pmo applicazioni importa` (data/import/applicazioni.csv).
 prodotti:
-  - nome: LURTO
-    alias: [LURTO CRT, LURTO CT, cartella trapianti]
-    descrizione: Cartella clinica per centri trapianto (CRT/CT) e liste d'attesa
-  - nome: Gepadial
-    alias: [GEPADIAL, cartella nefrologica, cartella dialisi]
-    descrizione: Cartella clinica nefrologia e dialisi
-  - nome: GEDON
-    descrizione: Gestione donazioni e prelievi
-  - nome: RegDial
-    alias: [Regdial]
-    descrizione: Registro regionale dialisi e trapianto
-  - nome: T-MED Suite
-    alias: [T-MED, TMED]
-    descrizione: Suite per banche dei tessuti (banca della cute, ecc.)
-  - nome: EYENET
-    alias: [Eyenet, banca degli occhi]
-    descrizione: Gestionale per banche degli occhi
-  - nome: Hub Registri SIN
-    alias: [sin-nefrologia, registri SIN]
-    descrizione: Hub dei registri della Società Italiana di Nefrologia
-  - nome: CDSS
-    descrizione: Sistema di supporto decisionale clinico, integrazione LIS
   - nome: BUR Basilicata
     alias: [BUR, Bollettino Ufficiale]
     descrizione: Bollettino Ufficiale della Regione Basilicata (nuovo sistema)
-  - nome: Portali Regione Basilicata
-    alias: [portali regionali, sito istituzionale regionale, DM2 portali]
-    descrizione: Portali web istituzionali della Regione Basilicata
-  - nome: IDPC ARIA
-    alias: [IDPC, Identity Provider Cittadini]
-    descrizione: Integrazioni con l'Identity Provider di Regione Lombardia (ARIA)
-  - nome: Integrazione SPS Azero
-    alias: [SPS, RVDT, DWH SPS]
-    descrizione: Integrazione API DWH SPS per Azienda Zero Veneto
-  - nome: IPPOCRATE
-    descrizione: Progetto di telemedicina con dispositivi indossabili
-  - nome: DigitalTwin
-    alias: [DigitalTwin-Lodi]
-    descrizione: Progetto gemello digitale
-  - nome: Sistema ambulatoriale IA referti
-    alias: [ambulatoriale IA, referti IA]
-    descrizione: Sistema ambulatoriale con intelligenza artificiale per i referti
+  - nome: Car-T
+  - nome: Eyenet
+    alias: [Eyenet, banca degli occhi]
+    descrizione: Gestionale per banche degli occhi
+  - nome: Gedon
+    descrizione: Gestione donazioni e prelievi
+  - nome: Gepadial
+    alias: [GEPADIAL, cartella nefrologica, cartella dialisi, GepadialWeb, Gepaweb]
+    descrizione: Cartella clinica nefrologia e dialisi
+  - nome: Giornate
+    descrizione: Giornate a consume
+  - nome: Hub Registri SIN
+    alias: [sin-nefrologia, registri SIN]
+    descrizione: Hub dei registri della Società Italiana di Nefrologia
+  - nome: Hypnos
+    descrizione: Cartella anestesiologica
+  - nome: Integrazioni
+    descrizione: Integrazioni software sanitari
+  - nome: Lurto
+    alias: [LURTO CRT, LURTO CT, cartella trapianti]
+    descrizione: "Cartella clinica per centri trapianto (CRT/CT) e liste d'attesa"
   - nome: Passepartout Mexal
     alias: [Mexal]
     descrizione: Fornitura software gestionale (Traccia HiTech)
-  - nome: Accordo Quadro Sanità Digitale 5
-    alias: [SD5, AQ Sanità Digitale, Ordine Diretto SD5]
-    descrizione: Appalti specifici e ordini diretti dell'Accordo Quadro Consip Sanità Digitale 5 (RTI con Engineering, TIM, Maps)
+  - nome: Portali PA
+    alias: [portali regionali, sito istituzionale regionale, DM2 portali]
+    descrizione: Portali web istituzionali della Regione Basilicata
+  - nome: Progetti Ricerca
+    alias: [Progetti di ricerca]
+    descrizione: Progetto di telemedicina con dispositivi indossabili
+  - nome: RegDial
+    alias: [Regdial]
+    descrizione: Registro regionale dialisi e trapianto
+  - nome: Telcare
+    descrizione: Gestione paziente domiciliare
+  - nome: Teledial
+    alias: [TeledialWeb]
+    descrizione: Gestione Monitor di dialisi
 
-# Listino di vendita: gli articoli che si scelgono nelle righe di offerte e ordini (si gestisce anche da
-# Impostazioni -> Listino). Campi: codice (univoco), descrizione, prodotto (nome di un prodotto qui sopra),
+# Listino di vendita: i prodotti (moduli delle applicazioni) che si scelgono nelle righe di offerte e ordini (si
+# gestisce anche da Impostazioni -> Prodotti). Campi: codice (univoco), descrizione, prodotto (nome di un'applicazione qui sopra),
 # unita, prezzo (di listino, in euro), iva (aliquota %), attivo (predefinito: true). Esempio:
 #   - codice: GPD-LIC-01
 #     descrizione: Licenza Gepadial, un anno

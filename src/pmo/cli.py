@@ -380,7 +380,7 @@ def utenti_aggiungi(
 
 @utenti_app.command("importa")
 def utenti_importa(
-    file: Path = typer.Argument(..., help="CSV con le colonne email, nome, ruolo, team (team separati da virgola)"),
+    file: Path = typer.Argument(Path("data/import/utenti.csv"), help="CSV con le colonne email, nome, ruolo, team (team separati da virgola)"),
     aggiorna: bool = typer.Option(False, "--aggiorna", help="Aggiorna anche nome, ruolo e team di chi c'è già"),
     scrivi: bool = typer.Option(False, "--scrivi", help="Scrive nel database (senza, è una prova a vuoto)"),
 ) -> None:

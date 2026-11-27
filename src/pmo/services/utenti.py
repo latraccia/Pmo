@@ -119,13 +119,14 @@ def importa_utenti(session: Session, utenti: list[RigaUtente], *, scrivi: bool, 
                 session.add(u)
                 u.teams = squadre
         else:
-            if not aggiorna:
-                continue
+            nuovi_team = [t for t in squadre if t not in u.teams]
+            if not aggiorna or ((r.nome or u.nome) == u.nome and r.ruolo == u.ruolo and not nuovi_team):
+                continue  # senza --aggiorna, o già uguale al file
             esito.aggiornati.append(r)
             if scrivi:
                 u.nome = r.nome or u.nome
                 u.ruolo = r.ruolo
-                u.teams = [*u.teams, *(t for t in squadre if t not in u.teams)]
+                u.teams = [*u.teams, *nuovi_team]
     if scrivi:
         session.flush()
     return esito
