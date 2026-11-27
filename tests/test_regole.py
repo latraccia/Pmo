@@ -96,3 +96,26 @@ def test_digest_elenca_i_solleciti(db, settings):
     assert p.codice in contenuto.testo and "senza specifiche" in contenuto.testo
     assert contenuto.contatori["solleciti"] == 1 and contenuto.contatori["nuovi"] == 1
     assert "<h2>" in contenuto.html
+
+
+def test_commesse_interne_senza_solleciti_e_in_p5(db):
+    """Il cliente è La Traccia stessa (tipo «interno»): ordine interno, nessun sollecito, sempre P5."""
+    from pmo.db.models import Cliente
+
+    noi = Cliente(nome="COOPERATIVA EDP LA TRACCIA", tipo="interno")
+    asl = Cliente(nome="ASL Test", tipo="sanita")
+    db.add_all([noi, asl])
+    db.flush()
+    scaduta = date.today() - timedelta(days=5)
+    interna = _pratica(db, "Lurto Web 2.0", StatoPratica.ORDINE, giorni_in_stato=60, cliente=noi, data_scadenza=scaduta)
+    esterna = _pratica(db, "Lurto per ASL", StatoPratica.ORDINE, giorni_in_stato=60, cliente=asl, data_scadenza=scaduta)
+    assert interna.interna and not esterna.interna
+    assert interna.priorita == "p5"  # una fornitura appena aperta sarebbe P4
+    esegui_regole(db)
+    assert _solleciti(db, interna) == {}
+    assert {"scadenza_superata", "ordine_senza_specifiche"} <= set(_solleciti(db, esterna))
+
+    # il cliente era sbagliato: diventa una commessa normale, e viceversa i solleciti aperti si chiudono
+    esterna.cliente = noi
+    esegui_regole(db)
+    assert all(s.stato == StatoSollecito.RISOLTO for s in _solleciti(db, esterna).values())

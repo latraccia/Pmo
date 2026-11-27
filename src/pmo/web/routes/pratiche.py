@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from pmo.config import get_settings
 from pmo.db.models import (
+    CLIENTE_INTERNO,
     ETICHETTE_CATEGORIA_ARCHIVIO,
     ETICHETTE_EVENTO,
     ETICHETTE_STATO,
@@ -175,6 +176,7 @@ def elenco(
     cliente_id: IdFiltro = None,
     prodotto_id: IdFiltro = None,
     tipo: str = "",
+    interne: str = "",  # "escludi" o "solo": le commesse interne (cliente di tipo «interno», cioè La Traccia)
     priorita: str = "",
     ordina: str = "",  # "priorita" per le più urgenti prima; altrimenti l'ultima attività
     responsabile_id: str = "",  # un identificativo, oppure "nessuno" per le pratiche senza responsabile
@@ -215,6 +217,14 @@ def elenco(
         query = query.where(Pratica.tipo == tipo)
     else:
         tipo = ""
+    if interne in ("escludi", "solo"):
+        clienti_interni = select(Cliente.id).where(Cliente.tipo == CLIENTE_INTERNO)
+        if interne == "solo":
+            query = query.where(Pratica.cliente_id.in_(clienti_interni))
+        else:
+            query = query.where(or_(Pratica.cliente_id.is_(None), Pratica.cliente_id.notin_(clienti_interni)))
+    else:
+        interne = ""
     if priorita in PRIORITA:
         query = query.where(Pratica.priorita == priorita)
     else:
@@ -283,7 +293,7 @@ def elenco(
         totali_attese={chiave: len(azioni[chiave]) for chiave in ("risposta", "attesa_cliente", "attese")},
         azioni_da_fare=AZIONI_DA_FARE,
         scadenze=scadenze_vicine(session),
-        filtri={"q": q, "stato": stato, "cliente_id": cliente_id, "prodotto_id": prodotto_id, "tipo": tipo, "priorita": priorita, "ordina": "priorita" if ordina == "priorita" else "", "responsabile_id": responsabile, "team_id": team, "verifica": verifica, "tutte": tutte, "azione": azione},
+        filtri={"q": q, "stato": stato, "cliente_id": cliente_id, "prodotto_id": prodotto_id, "tipo": tipo, "interne": interne, "priorita": priorita, "ordina": "priorita" if ordina == "priorita" else "", "responsabile_id": responsabile, "team_id": team, "verifica": verifica, "tutte": tutte, "azione": azione},
         stati=ETICHETTE_STATO,
         tipi=ETICHETTE_TIPO_PRATICA,
         livelli_priorita=PRIORITA,

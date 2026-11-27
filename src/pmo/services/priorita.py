@@ -1,6 +1,6 @@
 """Priorità della commessa: P1 critica … P5 manutenzione.
 
-- Le manutenzioni stanno in P5.
+- Le manutenzioni stanno in P5, e così le commesse interne (ordini interni di La Traccia).
 - Le forniture si classificano in automatico dall'età della commessa (giorni dalla data di inizio): P4 appena aperte,
   P3 dopo `giorni_media`, P2 dopo `giorni_alta`. P1 non viene mai assegnata in automatico: è un segnale che dà una
   persona.
@@ -34,8 +34,10 @@ def soglie(session: Session) -> dict[str, int]:
     return {"giorni_media": media, "giorni_alta": alta}
 
 
-def priorita_automatica(tipo: str, data_inizio: date | None, soglie_: dict[str, int], oggi: date | None = None) -> str:
-    if tipo == TipoPratica.MANUTENZIONE:
+def priorita_automatica(
+    tipo: str, data_inizio: date | None, soglie_: dict[str, int], oggi: date | None = None, *, interna: bool = False
+) -> str:
+    if interna or tipo == TipoPratica.MANUTENZIONE:
         return "p5"
     if data_inizio is None:
         return "p4"
@@ -51,7 +53,7 @@ def applica_automatica(session: Session, pratica: Pratica, *, oggi: date | None 
     """Ricalcola la priorità di una commessa automatica; True se è cambiata. Le manuali non si toccano."""
     if pratica.priorita_manuale:
         return False
-    nuova = priorita_automatica(pratica.tipo, pratica.data_apertura, soglie_ or soglie(session), oggi)
+    nuova = priorita_automatica(pratica.tipo, pratica.data_apertura, soglie_ or soglie(session), oggi, interna=pratica.interna)
     if nuova == pratica.priorita:
         return False
     pratica.priorita = nuova

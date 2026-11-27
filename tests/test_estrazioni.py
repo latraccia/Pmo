@@ -347,3 +347,28 @@ def test_anagrafica_del_cliente_dal_documento(db, settings, mondo):
     assert cliente.ragione_sociale == "Azienda Sanitaria Prova" and cliente.partita_iva == "01234567890" and cliente.codice_sdi == "UFABCD"
     assert cliente.pec == "vecchia@pec.example"
     assert any("PEC nel documento" in a for a in db.query(Estrazione).one().avvisi)
+
+
+def test_schema_entro_i_limiti_delle_risposte_strutturate():
+    """Claude rifiuta («Schema is too complex») oltre 24 campi facoltativi o 16 campi con più tipi."""
+    from pmo.ingest.estrattore import DocumentoLetto
+
+    def conta(x):
+        facoltativi = unioni = 0
+        if isinstance(x, dict):
+            if "properties" in x:
+                richiesti = set(x.get("required", []))
+                facoltativi += sum(1 for p in x["properties"] if p not in richiesti)
+                unioni += sum(1 for v in x["properties"].values() if "anyOf" in v or isinstance(v.get("type"), list))
+            figli = x.values()
+        else:
+            figli = x if isinstance(x, list) else []
+        for v in figli:
+            f, u = conta(v)
+            facoltativi += f
+            unioni += u
+        return facoltativi, unioni
+
+    facoltativi, unioni = conta(DocumentoLetto.model_json_schema())
+    assert facoltativi <= 24 and unioni <= 16
+    assert DocumentoLetto(tipo="altro").righe == []  # nel codice i valori predefiniti restano

@@ -90,7 +90,7 @@ class Catalogo:
             origine = " [gestionale]" if pr.origine == "gestionale" else ""
             perche = ", ".join(candidate.motivi.get(pr.id, [])) or "-"
             righe.append(
-                f"- {pr.codice} | {pr.titolo[:160]}{origine} | {cliente} | {pr.tipo} | {prodotto} | {pr.stato}{verifica} | "
+                f"- {pr.codice} | {pr.titolo[:160]}{origine} | {cliente} | {'interna' if pr.interna else pr.tipo} | {prodotto} | {pr.stato}{verifica} | "
                 f"{pr.priorita} | {ultimo} | {rif} | {perche}"
             )
         return "\n".join(righe)
@@ -122,7 +122,7 @@ class Catalogo:
         for pr in sorted(self.pratiche, key=lambda p: ((p.cliente.nome if p.cliente else "~").lower(), p.codice)):
             cliente = pr.cliente.nome if pr.cliente else "-"
             verifica = "" if pr.stato_verifica == StatoVerifica.CONFERMATO else " (proposta)"
-            righe.append(f"- {pr.codice} | {pr.titolo[:90]}{verifica} | {cliente} | {pr.tipo}")
+            righe.append(f"- {pr.codice} | {pr.titolo[:90]}{verifica} | {cliente} | {'interna' if pr.interna else pr.tipo}")
         return "\n".join(righe)
 
 

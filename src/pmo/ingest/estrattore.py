@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 import anthropic
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from pmo.config import Settings, get_settings
 from pmo.ingest.classifier import ErroreClassificazione, UsoToken, chiama_claude
@@ -43,7 +43,19 @@ Regole:
   (cifre poco leggibili, righe tagliate, importi incoerenti)."""
 
 
-class RigaLetta(BaseModel):
+def _tutti_richiesti(schema: dict, _modello: type) -> None:
+    schema["required"] = list(schema.get("properties", {}))
+
+
+class _Risposta(BaseModel):
+    """Nello schema mandato a Claude ogni campo è obbligatorio: le risposte strutturate ammettono al massimo 24
+    campi facoltativi in tutto (altrimenti «Schema is too complex»). Claude scrive "" o null dove non c'è niente;
+    i valori predefiniti restano per chi costruisce questi oggetti nel codice."""
+
+    model_config = ConfigDict(json_schema_extra=_tutti_richiesti)
+
+
+class RigaLetta(_Risposta):
     codice: str = ""
     descrizione: str
     quantita: float | None = None
@@ -54,7 +66,7 @@ class RigaLetta(BaseModel):
     importo: float | None = Field(default=None, description="Importo della riga senza IVA, come scritto nel documento")
 
 
-class AnagraficaLetta(BaseModel):
+class AnagraficaLetta(_Risposta):
     ragione_sociale: str = ""
     partita_iva: str = ""
     codice_fiscale: str = ""
@@ -65,7 +77,7 @@ class AnagraficaLetta(BaseModel):
     codice_sdi: str = Field(default="", description="Codice destinatario o codice univoco ufficio (6 o 7 caratteri)")
 
 
-class DocumentoLetto(BaseModel):
+class DocumentoLetto(_Risposta):
     documento_usato: str = Field(default="", description="Nome del file che contiene l'ordine o l'offerta")
     tipo: Literal["ordine", "offerta", "altro"]
     numero: str = ""

@@ -327,6 +327,9 @@ class WatchedFolder(Base):
 # ---------------------------------------------------------------------------------------------
 
 
+CLIENTE_INTERNO = "interno"  # tipo del cliente che è La Traccia stessa: le sue commesse sono interne
+
+
 class Cliente(Base):
     __tablename__ = "clienti"
 
@@ -334,7 +337,7 @@ class Cliente(Base):
     nome: Mapped[str] = mapped_column(String(255), unique=True)
     alias: Mapped[list] = mapped_column(JSONType, default=list)
     domini: Mapped[list] = mapped_column(JSONType, default=list)
-    tipo: Mapped[str] = mapped_column(String(32), default="altro")  # sanita | pa | partner | altro
+    tipo: Mapped[str] = mapped_column(String(32), default="altro")  # sanita | pa | partner | interno | altro
     ragione_sociale: Mapped[str] = mapped_column(String(255), default="")
     partita_iva: Mapped[str] = mapped_column(String(20), default="")
     codice_fiscale: Mapped[str] = mapped_column(String(20), default="")
@@ -519,6 +522,12 @@ class Pratica(Base):
     @property
     def attiva(self) -> bool:
         return self.stato in {s.value for s in STATI_ATTIVI}
+
+    @property
+    def interna(self) -> bool:
+        """Commessa interna: il cliente è La Traccia stessa (cliente di tipo «interno»), cioè un ordine interno.
+        Non genera solleciti e sta in P5."""
+        return self.cliente is not None and self.cliente.tipo == CLIENTE_INTERNO
 
     @property
     def tag(self) -> str:

@@ -12,7 +12,7 @@ def _scenario(db):
     # la fixture `client` ha già caricato l'anagrafica di config/seed.yaml
     gemelli = db.query(Cliente).filter(Cliente.nome.like("%Gemelli%")).one()
     aria = db.query(Cliente).filter_by(nome="ARIA SpA").one()
-    lurto = db.query(Prodotto).filter_by(nome="LURTO").one()
+    lurto = db.query(Prodotto).filter_by(nome="Lurto").one()
     a = svc.crea_pratica(db, "Stima deploy nuovo ambiente Media Hub", cliente=aria, stato_verifica=StatoVerifica.CONFERMATO)
     b = svc.crea_pratica(db, "Cartella trapianti, evolutiva", cliente=gemelli, prodotto=lurto, stato_verifica=StatoVerifica.PROPOSTO)
     c = svc.crea_pratica(db, "Manutenzione 50% annuale_2026", descrizione="Rinnovo", stato_verifica=StatoVerifica.CONFERMATO)
@@ -84,3 +84,18 @@ def test_i_link_delle_pagine_conservano_i_filtri_anche_vuoti(client, db):  # noq
     assert prima.status_code == 200
     successiva = client.get("/pratiche?q=prova&cliente_id=&pagina=2")
     assert successiva.status_code == 200  # prima di questa correzione i link di pagina con un filtro vuoto davano 422
+
+
+def test_filtro_commesse_interne(client, db):  # noqa: F811
+    a, b, c, chiusa, *_ = _scenario(db)
+    noi = Cliente(nome="COOPERATIVA EDP LA TRACCIA", tipo="interno")
+    db.add(noi)
+    db.flush()
+    interna = svc.crea_pratica(db, "Qualità e procedure", cliente=noi, stato_verifica=StatoVerifica.CONFERMATO)
+    db.commit()
+    _login(client)
+    tutte = [a, b, c, interna]
+    assert _presenti(client, db, "/pratiche?interne=solo", tutte) == {interna.codice}
+    assert _presenti(client, db, "/pratiche?interne=escludi", tutte) == {a.codice, b.codice, c.codice}  # c è senza cliente
+    pagina = client.get(f"/pratiche/{interna.id}").text
+    assert "Commessa interna" in pagina

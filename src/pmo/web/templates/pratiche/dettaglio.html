@@ -42,7 +42,7 @@
     <div class="tr-intro__main">
       {#- Il titolo di una pratica e' contenuto, spesso un nome proprio: in frase. -#}
       <h1 class="pmo-titolo">{{ pratica.titolo }}</h1>
-      <p class="tr-intro__lead">{{ pratica.etichetta_tipo }} · {{ pratica.cliente.nome if pratica.cliente else 'Cliente da indicare' }}{% if pratica.prodotto %} · {{ pratica.prodotto.nome }}{% endif %}</p>
+      <p class="tr-intro__lead">{% if pratica.interna %}<span class="tr-status tr-status--info" title="Ordine interno di La Traccia: la commessa non genera solleciti">Commessa interna</span> {% endif %}{{ pratica.etichetta_tipo }} · {{ pratica.cliente.nome if pratica.cliente else 'Cliente da indicare' }}{% if pratica.prodotto %} · {{ pratica.prodotto.nome }}{% endif %}</p>
       <p class="pmo-meta">Responsabile {{ (pratica.responsabile.nome or pratica.responsabile.email) if pratica.responsabile else 'da indicare' }}{% if pratica.sostituto %} · sostituto {{ pratica.sostituto.nome or pratica.sostituto.email }}{% endif %}</p>
       {% if pratica.descrizione %}<div class="tr-intro__prose"><p class="tr-body pmo-text">{{ pratica.descrizione }}</p></div>{% endif %}
       {#- La fase sta gia' nei dati a sinistra e nelle tappe qui sotto; qui solo cio' che non c'e' altrove. -#}

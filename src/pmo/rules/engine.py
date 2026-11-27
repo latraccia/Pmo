@@ -91,8 +91,8 @@ def valuta_pratica(pratica: Pratica, regole: dict[str, Regola], *, oggi: date, a
             )
         return esiti
 
-    if pratica.stato in (StatoPratica.SOSPESA,):
-        return esiti
+    if pratica.stato in (StatoPratica.SOSPESA,) or pratica.interna:
+        return esiti  # sospese e interne (ordini interni di La Traccia): nessun sollecito
 
     giorni_in_stato = _giorni(pratica.stato_dal, adesso)
 
@@ -252,7 +252,7 @@ def esegui_regole(session: Session, *, oggi: date | None = None, adesso: datetim
     session.flush()
     regole = assicura_regole(session)
     pratiche = session.scalars(
-        select(Pratica).options(selectinload(Pratica.eventi), selectinload(Pratica.ordini).selectinload(Ordine.righe)).where(Pratica.stato_verifica != StatoVerifica.RIFIUTATO.value)
+        select(Pratica).options(selectinload(Pratica.cliente), selectinload(Pratica.eventi), selectinload(Pratica.ordini).selectinload(Ordine.righe)).where(Pratica.stato_verifica != StatoVerifica.RIFIUTATO.value)
     ).all()
     esistenti = {s.chiave: s for s in session.scalars(select(Sollecito)).all()}
     contatori = {"pratiche": len(pratiche), "nuovi": 0, "riaperti": 0, "aggiornati": 0, "risolti": 0, "attivi": 0}
