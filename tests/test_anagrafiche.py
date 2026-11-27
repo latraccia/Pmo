@@ -61,7 +61,9 @@ def test_listino(db, tmp_path):
 
     out = tmp_path / "listino.csv"
     svc.esporta_listino(db, out)
-    assert "GPD-LIC;Licenza Gepadial web;Gepadial;licenza;1200,5;22;;si" in out.read_text(encoding="utf-8-sig")
+    testo = out.read_text(encoding="utf-8-sig")
+    assert testo.startswith("codice;descrizione;applicazione;unita;")  # come nel gestionale; «prodotto» si accetta ancora
+    assert "GPD-LIC;Licenza Gepadial web;Gepadial;licenza;1200,5;22;;si" in testo
 
 
 def test_posizione_dei_termini():

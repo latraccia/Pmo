@@ -1,13 +1,18 @@
-"""Prodotti e listino da file CSV, e abbinamento delle commesse ai prodotti.
+"""Applicazioni e listino da file CSV, e abbinamento delle commesse alle applicazioni.
 
-- `prodotti.csv` (nome; alias; descrizione; attivo): il prodotto si riconosce dal nome; alias separati da virgola.
-- `listino.csv` (codice; descrizione; prodotto; unita; prezzo; iva; note; attivo): l'articolo si riconosce dal codice;
-  il prodotto si indica col nome o con un alias.
-- Abbinamento: il nome o un alias del prodotto cercato nel titolo e nella descrizione delle commesse senza prodotto;
-  le proposte vanno in un file da rivedere (colonna conferma: si / no / ?) e si applicano solo quelle confermate.
+Come nel gestionale: l'**applicazione** è la macro area (Gepadial, Lurto, Integrazioni…, nel codice `Prodotto`);
+il **prodotto** è la voce del listino, cioè un modulo dell'applicazione o l'applicazione stessa (nel codice `Articolo`).
 
-Gli import sono ripetibili: aggiornano chi c'è già con i valori del file e non cancellano niente (i prodotti e gli
-articoli che mancano dal file si segnalano soltanto). Senza `scrivi` sono una prova a vuoto.
+- `applicazioni.csv` (nome; alias; descrizione; attivo): l'applicazione si riconosce dal nome; alias separati da virgola.
+- `listino.csv` (codice; descrizione; applicazione; unita; prezzo; iva; note; attivo): il prodotto si riconosce dal
+  codice; l'applicazione si indica col nome o con un alias.
+- Abbinamento: il nome o un alias dell'applicazione cercato nel titolo e nella descrizione delle commesse che non ne
+  hanno una; le proposte vanno in un file da rivedere (colonna conferma: si / no / ?) e si applicano solo quelle
+  confermate.
+
+Gli import sono ripetibili: aggiornano chi c'è già con i valori del file e non cancellano niente (le applicazioni e i
+prodotti che mancano dal file si segnalano soltanto). Senza `scrivi` sono una prova a vuoto. Si accettano anche i
+file con le intestazioni di prima («prodotto» al posto di «applicazione»).
 """
 
 from __future__ import annotations
@@ -25,17 +30,18 @@ from pmo.db.models import Articolo, Pratica, Prodotto
 from pmo.services import file_csv
 
 COLONNE_PRODOTTI = ["nome", "alias", "descrizione", "attivo"]
-COLONNE_LISTINO = ["codice", "descrizione", "prodotto", "unita", "prezzo", "iva", "note", "attivo"]
-COLONNE_ABBINAMENTI = ["commessa", "titolo", "cliente", "prodotto", "alternative", "trovato_in", "conferma"]
+COLONNE_LISTINO = ["codice", "descrizione", "applicazione", "unita", "prezzo", "iva", "note", "attivo"]
+COLONNE_ABBINAMENTI = ["commessa", "titolo", "cliente", "applicazione", "alternative", "trovato_in", "conferma"]
 
-ALIAS_PRODOTTI = {"prodotto": "nome", "nome prodotto": "nome", "alias": "alias", "sinonimi": "alias", "attivo": "attivo"}
+ALIAS_PRODOTTI = {"applicazione": "nome", "nome applicazione": "nome", "prodotto": "nome", "nome prodotto": "nome", "alias": "alias", "sinonimi": "alias", "attivo": "attivo"}
 ALIAS_LISTINO = {
-    "codice articolo": "codice", "articolo": "codice", "modulo": "codice",
+    "codice articolo": "codice", "articolo": "codice", "codice prodotto": "codice", "modulo": "codice",
+    "prodotto": "applicazione", "area": "applicazione",
     "unità": "unita", "unita di misura": "unita", "unità di misura": "unita", "um": "unita",
     "prezzo di listino": "prezzo", "prezzo listino": "prezzo", "prezzo (€)": "prezzo", "prezzo unitario": "prezzo",
     "iva %": "iva", "aliquota iva": "iva", "aliquota": "iva",
 }
-ALIAS_ABBINAMENTI = {"codice": "commessa", "commessa": "commessa", "codice commessa": "commessa"}
+ALIAS_ABBINAMENTI = {"codice": "commessa", "commessa": "commessa", "codice commessa": "commessa", "prodotto": "applicazione"}
 
 
 @dataclass
@@ -140,10 +146,10 @@ def importa_listino(session: Session, percorso: Path, *, scrivi: bool) -> Esito:
             esito.scartate.append((n, f"{codice}: attivo «{d['attivo']}» non è sì o no"))
             continue
         prodotto = None
-        if d.get("prodotto"):
-            prodotto = prodotti.get(d["prodotto"].lower())
+        if d.get("applicazione"):
+            prodotto = prodotti.get(d["applicazione"].lower())
             if prodotto is None:
-                esito.scartate.append((n, f"{codice}: prodotto «{d['prodotto']}» sconosciuto (aggiungilo prima a prodotti.csv)"))
+                esito.scartate.append((n, f"{codice}: applicazione «{d['applicazione']}» sconosciuta (aggiungila prima a applicazioni.csv)"))
                 continue
         visti.add(codice.lower())
         valori = {
@@ -179,7 +185,7 @@ def esporta_listino(session: Session, percorso: Path) -> int:
         COLONNE_LISTINO,
         [
             {
-                "codice": a.codice, "descrizione": a.descrizione, "prodotto": a.prodotto.nome if a.prodotto else "",
+                "codice": a.codice, "descrizione": a.descrizione, "applicazione": a.prodotto.nome if a.prodotto else "",
                 "unita": a.unita, "prezzo": file_csv.numero_testo(a.prezzo_listino), "iva": file_csv.numero_testo(a.aliquota_iva),
                 "note": a.note, "attivo": "si" if a.attivo else "no",
             }
@@ -189,7 +195,7 @@ def esporta_listino(session: Session, percorso: Path) -> int:
     return len(articoli)
 
 
-# --- abbinamento commesse → prodotto -------------------------------------------------------------------------------
+# --- abbinamento commesse → applicazione -------------------------------------------------------------------------------
 
 
 def _parole(testo: str) -> list[str]:
@@ -258,26 +264,26 @@ def scrivi_proposte(proposte: list[Proposta], percorso: Path) -> None:
         conferma = "" if not pr.prodotti else ("si" if len(pr.prodotti) == 1 and pr.trovato_in == "titolo" else "?")
         righe.append({
             "commessa": p.codice, "titolo": p.titolo, "cliente": p.cliente.nome if p.cliente else "",
-            "prodotto": principale, "alternative": ", ".join(x.nome for x in pr.prodotti[1:]),
+            "applicazione": principale, "alternative": ", ".join(x.nome for x in pr.prodotti[1:]),
             "trovato_in": pr.trovato_in or "-", "conferma": conferma,
         })
     file_csv.scrivi_tabella(percorso, COLONNE_ABBINAMENTI, righe)
 
 
 def applica_abbinamenti(session: Session, percorso: Path, *, scrivi: bool) -> Esito:
-    """Assegna il prodotto alle commesse con conferma «si» (e un prodotto indicato); le altre righe si saltano."""
+    """Assegna l'applicazione alle commesse con conferma «si» (e un'applicazione indicata); le altre righe si saltano."""
     esito = Esito()
     prodotti = _prodotti_per_nome(session)
-    for n, d in file_csv.leggi_tabella(percorso, ALIAS_ABBINAMENTI, obbligatorie=("commessa", "prodotto", "conferma")):
-        if file_csv.sino(d.get("conferma", ""), predefinito=False) is not True or not d.get("prodotto"):
+    for n, d in file_csv.leggi_tabella(percorso, ALIAS_ABBINAMENTI, obbligatorie=("commessa", "applicazione", "conferma")):
+        if file_csv.sino(d.get("conferma", ""), predefinito=False) is not True or not d.get("applicazione"):
             continue
         pratica = session.scalar(select(Pratica).where(Pratica.codice == d["commessa"]))
         if pratica is None:
             esito.scartate.append((n, f"commessa {d['commessa']} inesistente"))
             continue
-        prodotto = prodotti.get(d["prodotto"].lower())
+        prodotto = prodotti.get(d["applicazione"].lower())
         if prodotto is None:
-            esito.scartate.append((n, f"{pratica.codice}: prodotto «{d['prodotto']}» sconosciuto"))
+            esito.scartate.append((n, f"{pratica.codice}: applicazione «{d['applicazione']}» sconosciuta"))
             continue
         if pratica.prodotto_id == prodotto.id:
             esito.invariati += 1

@@ -91,7 +91,7 @@
         <span class="tr-notice__icon" aria-hidden="true"></span>
         <div class="tr-notice__content">
           <p class="tr-notice__title">Da confermare</p>
-          <p class="tr-notice__body">Questa commessa è stata proposta dall'IA leggendo la posta. Verifica titolo, cliente e prodotto, poi conferma oppure scarta.</p>
+          <p class="tr-notice__body">Questa commessa è stata proposta dall'IA leggendo la posta. Verifica titolo, cliente e applicazione, poi conferma oppure scarta.</p>
           {% if puo(utente, 'confermare') %}
           <div class="tr-btn-group pmo-notice-actions">
             <form method="post" action="/pratiche/{{ pratica.id }}/conferma">{{ csrf() }}<button class="tr-btn tr-btn--primary tr-btn--sm" type="submit"><span class="tr-icon tr-icon--check" aria-hidden="true"></span><span>Conferma commessa</span></button></form>
@@ -451,7 +451,7 @@
         <div class="pmo-grid">
           {% call selezione("cliente_id", "Cliente") %}<option value="">Da indicare</option>{% for c in clienti %}<option value="{{ c.id }}" {{ 'selected' if pratica.cliente_id == c.id }}>{{ c.nome }}</option>{% endfor %}{% endcall %}
           {% call selezione("tipo", "Tipo") %}{% for k, v in tipi.items() %}<option value="{{ k }}" {{ 'selected' if pratica.tipo == k }}>{{ v }}</option>{% endfor %}{% endcall %}
-          {% call selezione("prodotto_id", "Prodotto") %}<option value="">Da indicare</option>{% for p in prodotti %}<option value="{{ p.id }}" {{ 'selected' if pratica.prodotto_id == p.id }}>{{ p.nome }}</option>{% endfor %}{% endcall %}
+          {% call selezione("prodotto_id", "Applicazione") %}<option value="">Da indicare</option>{% for p in prodotti %}<option value="{{ p.id }}" {{ 'selected' if pratica.prodotto_id == p.id }}>{{ p.nome }}</option>{% endfor %}{% endcall %}
           {% if puo(utente, 'assegnare') %}
           {% call selezione("team_id", "Team") %}<option value="">Da assegnare</option>{% for t in teams %}<option value="{{ t.id }}" {{ 'selected' if pratica.team_id == t.id }}>{{ t.nome }}</option>{% endfor %}{% if pratica.team and pratica.team not in teams %}<option value="{{ pratica.team_id }}" selected>{{ pratica.team.nome }}</option>{% endif %}{% endcall %}
           {% call selezione("responsabile_id", "Responsabile") %}<option value="">Da indicare</option>{% for u in utenti %}<option value="{{ u.id }}" {{ 'selected' if pratica.responsabile_user_id == u.id }}>{{ u.nome or u.email }}</option>{% endfor %}{% endcall %}

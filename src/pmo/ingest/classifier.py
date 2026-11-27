@@ -1,6 +1,6 @@
 """Classificazione con Claude di mail e documenti: pertinenza, pratica collegata, eventi estratti.
 
-Il modello riceve il catalogo (clienti, prodotti, team, pratiche aperte) come blocco di sistema
+Il modello riceve il catalogo (clienti, applicazioni, team, pratiche aperte) come blocco di sistema
 cacheable e il thread (o un gruppo di documenti) come messaggio utente; risponde con un JSON
 validato contro uno schema Pydantic (structured outputs).
 """
@@ -83,7 +83,7 @@ class EventoEstratto(BaseModel):
 class PraticaProposta(BaseModel):
     titolo: str = Field(description="Titolo della pratica, es. 'Banca degli Occhi - canone e giornate'")
     cliente: str | None = Field(description="Ente o azienda committente (nome dall'elenco se presente)")
-    prodotto: str | None = Field(description="Prodotto/soluzione dall'elenco se identificabile")
+    prodotto: str | None = Field(description="Applicazione (macro area di prodotto: Gepadial, Lurto…) dall'elenco, se identificabile")
     descrizione: str
     stato_iniziale: StatoIniziale
 
@@ -129,7 +129,7 @@ Per ogni messaggio (o documento) devi stabilire:
 
 1. RILEVANTE: true solo se riguarda una pratica commerciale o progettuale della cooperativa: richieste e invii di stime, preventivi e offerte, ordini e contratti, specifiche tecniche e di integrazione, analisi e riunioni di progetto, sviluppo, consegne, rilasci, collaudi, SAL, fatturazione, pagamenti, scadenze, proroghe, solleciti. NON rilevanti: acquisti e spedizioni personali o di ufficio, notifiche automatiche, newsletter, selezione del personale, gestione interna generica, eventi e congressi, questioni IT interne non legate a una commessa, gare a cui si decide di non partecipare.
 
-2. COLLEGAMENTO: "esistente" se il messaggio riguarda una pratica dell'elenco (indica il codice PMO), "nuova" se riguarda una pratica non ancora in elenco (proponi titolo, cliente, prodotto, stato iniziale coerente con i fatti), "nessuno" se non è rilevante o non è riconducibile. Se il thread è già collegato a una pratica, mantieni quel collegamento salvo evidenza contraria. Il cliente è l'ente o l'azienda committente (ASL, azienda ospedaliera, regione, partner capofila), non la persona. Distingui pratiche diverse dello stesso cliente (prodotti o oggetti diversi).
+2. COLLEGAMENTO: "esistente" se il messaggio riguarda una pratica dell'elenco (indica il codice PMO), "nuova" se riguarda una pratica non ancora in elenco (proponi titolo, cliente, applicazione, stato iniziale coerente con i fatti), "nessuno" se non è rilevante o non è riconducibile. Se il thread è già collegato a una pratica, mantieni quel collegamento salvo evidenza contraria. Il cliente è l'ente o l'azienda committente (ASL, azienda ospedaliera, regione, partner capofila), non la persona. Distingui pratiche diverse dello stesso cliente (applicazioni o oggetti diversi). L'applicazione è la macro area (es. Gepadial); i suoi moduli (es. «Gepadial Web - Modulo Emodialisi») sono prodotti del listino, non applicazioni diverse.
 
 3. EVENTI: estrai solo fatti documentati nel messaggio, non ipotesi. Tipi disponibili:
 - stima_richiesta / stima_inviata: richiesta o invio di una stima o preventivo

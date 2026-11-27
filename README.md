@@ -39,7 +39,7 @@ Compila in `.env` almeno `PMO_GOOGLE_CLIENT_ID`, `PMO_GOOGLE_CLIENT_SECRET`, `AN
 
 ```bash
 pmo init-db             # crea lo schema e le regole predefinite
-pmo seed                # carica clienti, prodotti e team da config/seed.yaml (modificabile)
+pmo seed                # carica clienti, applicazioni e team da config/seed.yaml (modificabile)
 pmo serve               # interfaccia su http://localhost:8000
 ```
 
@@ -80,7 +80,11 @@ Il tag può stare ovunque nell'oggetto e sopravvive ai "Re:" e agli inoltri. Lo 
 | `pmo caselle collega` | collega una casella dal terminale (apre il browser) |
 | `pmo caselle cartella EMAIL URL` | aggiunge una cartella Drive da monitorare |
 | `pmo utenti aggiungi EMAIL [--ruolo R]` | abilita un utente (`--admin` equivale a `--ruolo amministratore`) |
+| `pmo utenti importa [FILE] [--scrivi]` | crea e aggiorna gli utenti da `data/import/utenti.csv` (senza `--scrivi` è una prova a vuoto) |
 | `pmo team crea NOME` · `pmo team aggiungi NOME EMAIL` · `pmo team togli NOME EMAIL` · `pmo team elenco` | gestisce i team |
+| `pmo applicazioni esporta\|importa [FILE] [--scrivi]` | le applicazioni (macro aree: Gepadial, Lurto…) da e verso `data/import/applicazioni.csv` |
+| `pmo applicazioni abbina [FILE] [--applica] [--scrivi]` | propone l'applicazione di ogni commessa in un CSV da rivedere, poi assegna quelle confermate |
+| `pmo listino esporta\|importa [FILE] [--scrivi]` | i prodotti del listino (i moduli delle applicazioni) da e verso `data/import/listino.csv` |
 | `pmo gen-keys` | genera le chiavi per `.env` |
 | `pmo mcp [--scrittura]` | avvia il server MCP (stdio) per collegare l'applicazione a Claude |
 

@@ -791,7 +791,7 @@ def riga_listino(
     if scelto is not None:
         articolo = session.get(Articolo, scelto)
         if articolo is None:
-            raise HTTPException(status_code=400, detail="Articolo non valido")
+            raise HTTPException(status_code=400, detail="Prodotto del listino non valido")
         svc_estr.abbina_articolo(session, riga, articolo)
         flash(request, f"Riga abbinata a {articolo.codice}.")
     else:

@@ -172,7 +172,8 @@ def test_listino_in_impostazioni(client, scenario, db):
     from pmo.db.models import Articolo
 
     csrf = _login(client, "comm@latraccia.it")
-    assert "Listino" in client.get("/impostazioni").text  # il commerciale vede solo il listino
+    pagina = client.get("/impostazioni").text  # il commerciale vede solo i prodotti del listino
+    assert "Prodotti" in pagina and "Applicazioni" not in pagina
     assert client.get("/impostazioni?scheda=regole").status_code == 403
     r = client.post("/impostazioni/listino", data={"csrf_token": csrf, "codice": "MOD-A", "descrizione": "Modulo A", "prezzo_listino": "10.000,00", "aliquota_iva": "22", "nuovo": "1"})
     assert r.status_code == 303

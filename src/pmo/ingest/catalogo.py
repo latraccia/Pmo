@@ -1,4 +1,4 @@
-"""Contesto di dominio fornito al classificatore: clienti, prodotti, team e pratiche aperte."""
+"""Contesto di dominio fornito al classificatore: clienti, applicazioni, team e pratiche aperte."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ class Catalogo:
     @staticmethod
     def testo_candidate(candidate: Candidate) -> str:
         righe = [
-            "## Pratiche candidate (codice | titolo | cliente | tipo | prodotto | stato | priorità | ultimo evento | riferimenti | perché è qui)",
+            "## Pratiche candidate (codice | titolo | cliente | tipo | applicazione | stato | priorità | ultimo evento | riferimenti | perché è qui)",
             "Scelte dal programma per cliente e per riferimenti citati nel testo. Le pratiche segnate [gestionale] sono "
             "gli ordini aperti: una mail su un lavoro già ordinato va collegata a quella. Proponi una pratica nuova solo per "
             "un'opportunità senza ordine (richiesta, stima, offerta in corso) che non è in elenco. Un codice PMO citato nel "
@@ -102,7 +102,7 @@ class Catalogo:
             alias = ", ".join(c.alias or []) or "-"
             domini = ", ".join(c.domini or []) or "-"
             righe.append(f"- {c.nome} | {alias} | {domini}")
-        righe.append("\n## Prodotti e soluzioni La Traccia (nome | alias | descrizione)")
+        righe.append("\n## Applicazioni La Traccia, cioè le macro aree di prodotto (nome | alias | descrizione)")
         for p in self.prodotti:
             alias = ", ".join(p.alias or []) or "-"
             righe.append(f"- {p.nome} | {alias} | {p.descrizione or '-'}")

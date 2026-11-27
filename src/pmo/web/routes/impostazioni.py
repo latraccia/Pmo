@@ -1,4 +1,4 @@
-"""Impostazioni: regole, filtri anti-rumore, prodotti, utenti e ruoli, team. I clienti hanno una pagina loro."""
+"""Impostazioni: regole, filtri anti-rumore, applicazioni e listino, utenti e ruoli, team. I clienti hanno una pagina loro."""
 
 from __future__ import annotations
 
@@ -147,7 +147,7 @@ def prodotto(request: Request, prodotto_id: str = Form(""), nome: str = Form(...
     p.alias = [a.strip() for a in alias.split(",") if a.strip()]
     p.descrizione = descrizione.strip()
     p.attivo = bool(attivo)
-    flash(request, f"Prodotto '{p.nome}' salvato.")
+    flash(request, f"Applicazione '{p.nome}' salvata.")
     return redirect("/impostazioni?scheda=prodotti")
 
 
@@ -166,7 +166,7 @@ def articolo_salva(
     session: Session = Depends(get_db, scope="function"),
     utente: User = Depends(gestione_listino),
 ):
-    """Un articolo del listino di vendita: codice univoco, descrizione, prodotto, unità, prezzo e IVA."""
+    """Un prodotto del listino di vendita: codice univoco, descrizione, applicazione, unità, prezzo e IVA."""
     from pmo.web.routes.pratiche import _decimal, _intero_o
 
     codice = codice.strip()[:60]
@@ -187,9 +187,9 @@ def articolo_salva(
         session.flush()
     except IntegrityError:
         session.rollback()
-        flash(request, f"Esiste già un articolo con il codice '{codice}'.", "errore")
+        flash(request, f"Esiste già un prodotto con il codice '{codice}'.", "errore")
         return redirect("/impostazioni?scheda=listino")
-    flash(request, f"Articolo {articolo.codice} salvato.")
+    flash(request, f"Prodotto {articolo.codice} salvato.")
     return redirect("/impostazioni?scheda=listino")
 
 

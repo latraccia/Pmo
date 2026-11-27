@@ -25,9 +25,10 @@ team_app = typer.Typer(help="Gestione dei team (gruppi di utenti che vedono le s
 app.add_typer(utenti_app, name="utenti")
 app.add_typer(caselle_app, name="caselle")
 app.add_typer(team_app, name="team")
-prodotti_app = typer.Typer(help="Prodotti da file CSV e abbinamento delle commesse ai prodotti")
-listino_app = typer.Typer(help="Listino di vendita da file CSV")
-app.add_typer(prodotti_app, name="prodotti")
+prodotti_app = typer.Typer(help="Applicazioni (le macro aree: Gepadial, Lurto…) da file CSV e abbinamento delle commesse")
+listino_app = typer.Typer(help="Listino di vendita da file CSV: i prodotti, cioè i moduli delle applicazioni")
+app.add_typer(prodotti_app, name="applicazioni")
+app.add_typer(prodotti_app, name="prodotti", hidden=True)  # nome di prima, per chi lo usa già
 app.add_typer(listino_app, name="listino")
 
 
@@ -69,7 +70,7 @@ def init_db() -> None:
 
 @app.command()
 def seed(file: Path | None = typer.Option(None, help="File YAML alternativo a config/seed.yaml")) -> None:
-    """Carica clienti, prodotti, utenti e regole iniziali."""
+    """Carica clienti, applicazioni, listino, utenti e regole iniziali."""
     _logging()
     from pmo.db.session import session_scope
     from pmo.services.seed import carica_seed
@@ -420,19 +421,19 @@ def _stampa_esito(esito, scrivi: bool, cosa: str) -> None:  # noqa: ANN001
         typer.echo("Prova a vuoto: nel database non è stato scritto nulla. Rilancia con --scrivi per importare.")
 
 
-FILE_PRODOTTI = Path("data/import/prodotti.csv")
+FILE_PRODOTTI = Path("data/import/applicazioni.csv")
 FILE_LISTINO = Path("data/import/listino.csv")
-FILE_ABBINAMENTI = Path("data/import/prodotti_commesse.csv")
+FILE_ABBINAMENTI = Path("data/import/applicazioni_commesse.csv")
 
 
 @prodotti_app.command("esporta")
 def prodotti_esporta(file: Path = typer.Argument(FILE_PRODOTTI, help="File da scrivere")) -> None:
-    """Scrive i prodotti del database in un CSV da correggere con Excel e reimportare."""
+    """Scrive le applicazioni del database in un CSV da correggere con Excel e reimportare."""
     from pmo.db.session import session_scope
     from pmo.services import anagrafiche
 
     with session_scope() as session:
-        typer.echo(f"{anagrafiche.esporta_prodotti(session, file)} prodotti scritti in {file}")
+        typer.echo(f"{anagrafiche.esporta_prodotti(session, file)} applicazioni scritte in {file}")
 
 
 @prodotti_app.command("importa")
@@ -440,7 +441,7 @@ def prodotti_importa(
     file: Path = typer.Argument(FILE_PRODOTTI, help="CSV con le colonne nome, alias, descrizione, attivo"),
     scrivi: bool = typer.Option(False, "--scrivi", help="Scrive nel database (senza, è una prova a vuoto)"),
 ) -> None:
-    """Crea e aggiorna i prodotti dal file (il prodotto si riconosce dal nome). Non cancella niente."""
+    """Crea e aggiorna le applicazioni dal file (l'applicazione si riconosce dal nome). Non cancella niente."""
     from pmo.db.session import session_scope
     from pmo.services import anagrafiche, file_csv
 
@@ -449,17 +450,17 @@ def prodotti_importa(
             esito = anagrafiche.importa_prodotti(session, file, scrivi=scrivi)
         except (OSError, file_csv.ErroreFile) as exc:
             raise typer.BadParameter(str(exc)) from exc
-        _stampa_esito(esito, scrivi, "Prodotti")
+        _stampa_esito(esito, scrivi, "Applicazioni")
 
 
 @prodotti_app.command("abbina")
 def prodotti_abbina(
     file: Path = typer.Argument(FILE_ABBINAMENTI, help="File delle proposte da rivedere"),
-    applica: bool = typer.Option(False, "--applica", help="Legge il file rivisto e assegna i prodotti con conferma «si»"),
+    applica: bool = typer.Option(False, "--applica", help="Legge il file rivisto e assegna le applicazioni con conferma «si»"),
     scrivi: bool = typer.Option(False, "--scrivi", help="Con --applica: scrive nel database (senza, è una prova a vuoto)"),
-    tutte: bool = typer.Option(False, "--tutte", help="Propone anche per le commesse che hanno già un prodotto"),
+    tutte: bool = typer.Option(False, "--tutte", help="Propone anche per le commesse che hanno già un'applicazione"),
 ) -> None:
-    """Propone il prodotto delle commesse cercandone nome e alias nel titolo e nella descrizione."""
+    """Propone l'applicazione delle commesse cercandone nome e alias nel titolo e nella descrizione."""
     from pmo.db.session import session_scope
     from pmo.services import anagrafiche, file_csv
 
@@ -472,13 +473,16 @@ def prodotti_abbina(
             _stampa_esito(esito, scrivi, "Commesse")
             return
         proposte = anagrafiche.proponi_prodotti(session, anche_con_prodotto=tutte)
-        anagrafiche.scrivi_proposte(proposte, file)
+        try:
+            anagrafiche.scrivi_proposte(proposte, file)
+        except PermissionError as exc:
+            raise typer.BadParameter(f"non riesco a scrivere {file}: chiudilo in Excel e riprova") from exc
         uno = sum(1 for p in proposte if len(p.prodotti) == 1 and p.trovato_in == "titolo")
         dubbi = sum(1 for p in proposte if p.prodotti) - uno
-        typer.echo(f"Commesse esaminate: {len(proposte)}: prodotto sicuro: {uno}, da scegliere: {dubbi}, nessun prodotto trovato: {len(proposte) - uno - dubbi}")
-        typer.echo(f"Proposte in {file}: controlla la colonna prodotto, metti conferma «si» dove va bene, poi")
-        typer.echo(f"  pmo prodotti abbina {file} --applica           (prova a vuoto)")
-        typer.echo(f"  pmo prodotti abbina {file} --applica --scrivi  (assegna)")
+        typer.echo(f"Commesse esaminate: {len(proposte)}: applicazione sicura: {uno}, da scegliere: {dubbi}, nessuna applicazione trovata: {len(proposte) - uno - dubbi}")
+        typer.echo(f"Proposte in {file}: controlla la colonna applicazione, metti conferma «si» dove va bene, poi")
+        typer.echo(f"  pmo applicazioni abbina {file} --applica           (prova a vuoto)")
+        typer.echo(f"  pmo applicazioni abbina {file} --applica --scrivi  (assegna)")
 
 
 @listino_app.command("esporta")
@@ -488,15 +492,15 @@ def listino_esporta(file: Path = typer.Argument(FILE_LISTINO, help="File da scri
     from pmo.services import anagrafiche
 
     with session_scope() as session:
-        typer.echo(f"{anagrafiche.esporta_listino(session, file)} articoli scritti in {file}")
+        typer.echo(f"{anagrafiche.esporta_listino(session, file)} prodotti scritti in {file}")
 
 
 @listino_app.command("importa")
 def listino_importa(
-    file: Path = typer.Argument(FILE_LISTINO, help="CSV con le colonne codice, descrizione, prodotto, unita, prezzo, iva, note, attivo"),
+    file: Path = typer.Argument(FILE_LISTINO, help="CSV con le colonne codice, descrizione, applicazione, unita, prezzo, iva, note, attivo"),
     scrivi: bool = typer.Option(False, "--scrivi", help="Scrive nel database (senza, è una prova a vuoto)"),
 ) -> None:
-    """Crea e aggiorna gli articoli del listino (l'articolo si riconosce dal codice). Non cancella niente."""
+    """Crea e aggiorna i prodotti del listino (il prodotto si riconosce dal codice). Non cancella niente."""
     from pmo.db.session import session_scope
     from pmo.services import anagrafiche, file_csv
 
@@ -505,7 +509,7 @@ def listino_importa(
             esito = anagrafiche.importa_listino(session, file, scrivi=scrivi)
         except (OSError, file_csv.ErroreFile) as exc:
             raise typer.BadParameter(str(exc)) from exc
-        _stampa_esito(esito, scrivi, "Articoli")
+        _stampa_esito(esito, scrivi, "Prodotti del listino")
 
 
 @team_app.command("crea")

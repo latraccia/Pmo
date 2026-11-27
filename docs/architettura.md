@@ -22,7 +22,7 @@ Gmail / Drive (per casella)        Claude (structured outputs)
 - **connectors/gmail.py** – ricerca per finestra (`after:` + esclusioni), lettura incrementale con `history.list` (ripiego sulla finestra se il history id è scaduto), lettura in batch, parsing MIME (testo, HTML→testo, allegati), invio.
 - **connectors/drive.py** – visita in ampiezza delle cartelle monitorate, estratto testuale (export dei formati Google, PDF/DOCX scaricati e letti con pypdf/python-docx).
 - **ingest/filters.py** – pulizia (citazioni rimosse, inoltri mantenuti) e filtri anti-rumore configurabili: categorie Gmail, mittenti automatici, newsletter (`List-Unsubscribe` da domini esterni), oggetti da e-commerce e corrieri. Un tag pratica nell'oggetto vince sempre.
-- **ingest/catalogo.py** – il contesto dato al modello: clienti (con alias e domini), prodotti, team, pratiche aperte (fino a 200, le più attive).
+- **ingest/catalogo.py** – il contesto dato al modello: clienti (con alias e domini), applicazioni, team, pratiche aperte (fino a 200, le più attive).
 - **ingest/classifier.py** – `client.beta.messages.parse` con schema Pydantic (`RisultatoThread`, `RisultatoDocumenti`), `output_config.effort`, prompt caching sui due blocchi di sistema (istruzioni e catalogo), fallback server-side in caso di rifiuto, gestione di `stop_reason` e degli errori API. `ClassificatoreNullo` quando `PMO_AI_ENABLED=false`.
 - **ingest/linker.py** – applica i risultati: collegamento (esistente/nuova/nessuno), creazione di pratiche proposte (con deduplica per titolo), eventi idempotenti per chiave `email:<account>:<id>:<tipo>`, soglie di confidenza.
 - **services/pratiche.py** – dominio: codici progressivi per anno, creazione, eventi, avanzamento di stato (solo in avanti, mai per eventi proposti), aggiornamento importi e scadenze, conferma/rifiuto, unione di doppioni.
@@ -30,9 +30,11 @@ Gmail / Drive (per casella)        Claude (structured outputs)
 - **services/ordini.py**, **services/verifica_ordini.py** – offerte con revisioni, ordini a righe, residui e importi della commessa; verifica dell'ordine contro l'offerta con regole fisse e deroghe (dettagli in [regole.md](regole.md#verifica-dellordine-contro-lofferta)).
 - **services/digest.py** – notifica email: riepilogo giornaliero via Gmail API (se una casella ha lo scope di invio) o SMTP, all'indirizzo di ogni utente attivo con la notifica attiva; una mail per utente, filtrata secondo il suo ruolo e i suoi team.
 - **services/sync.py** – orchestrazione con lock per casella; usata da CLI, scheduler e pulsante "Sincronizza ora".
-- **web/** – interfaccia server-side in italiano: cruscotto, pratiche (elenco, dettaglio con cronologia e fonti, scheda), solleciti, coda di revisione, caselle e cartelle, clienti, impostazioni (regole, filtri, prodotti, utenti con la notifica email, team).
+- **web/** – interfaccia server-side in italiano: cruscotto, pratiche (elenco, dettaglio con cronologia e fonti, scheda), solleciti, coda di revisione, caselle e cartelle, clienti, impostazioni (regole, filtri, applicazioni, listino, utenti con la notifica email, team).
 
 ## Modello dati
+
+**Nomi.** Come nel gestionale, nell'interfaccia, nei CSV e nelle istruzioni a Claude l'**applicazione** è la macro area (Gepadial, Lurto, Integrazioni…) e il **prodotto** è la voce del listino (un modulo dell'applicazione, o l'applicazione stessa se non ha moduli). Nel codice e nel database i nomi sono rimasti quelli di prima: la tabella `prodotti` (classe `Prodotto`) contiene le **applicazioni**, la tabella `articoli` (classe `Articolo`) i **prodotti** del listino. Si potranno allineare al passaggio a PostgreSQL.
 
 | Tabella | Contenuto |
 |---|---|
@@ -42,8 +44,8 @@ Gmail / Drive (per casella)        Claude (structured outputs)
 | `watched_folders` | cartelle Drive monitorate per casella |
 | `clienti`, `prodotti` | anagrafiche con alias e domini email (migliorano la classificazione); i clienti hanno anche ragione sociale, P.IVA, codici Oracle e VTE e un team di riferimento |
 | `contatti_cliente` | referenti di un cliente; il loro indirizzo aiuta a riconoscere le mail del cliente |
-| `pratiche` | codice, titolo, cliente, prodotto, team, responsabile e sostituto, stato e `stato_dal`, importi (stima/offerta/ordine/fatturato), scadenza, riferimenti JSON (numero ordine, CIG, protocollo, id SIA/VTE…), `stato_verifica` (confermata/proposta), origine |
-| `articoli` | listino di vendita: codice univoco, descrizione, prodotto, unità, prezzo di listino, IVA, attivo. Le righe di offerte e ordini possono indicare l'articolo (`articolo_id`) e ne copiano i dati |
+| `pratiche` | codice, titolo, cliente, applicazione (`prodotto_id`), team, responsabile e sostituto, stato e `stato_dal`, importi (stima/offerta/ordine/fatturato), scadenza, riferimenti JSON (numero ordine, CIG, protocollo, id SIA/VTE…), `stato_verifica` (confermata/proposta), origine |
+| `articoli` | listino di vendita, cioè i prodotti: codice univoco, descrizione, applicazione (`prodotto_id`), unità, prezzo di listino, IVA, attivo. Le righe di offerte e ordini possono indicare il prodotto (`articolo_id`) e ne copiano i dati |
 | `offerte`, `revisioni_offerta`, `righe_offerta` | offerte della commessa, ciascuna con il suo cliente (obbligatorio), con le revisioni (bozza, inviata, accettata, rifiutata, superata), le condizioni e le righe (modulo, quantità, prezzo, sconto, IVA; importo netto calcolato) |
 | `ordini`, `righe_ordine` | ordini della commessa con le righe; conformità all'offerta (esito della verifica in JSON), parziale, deroga (motivo, autore, data), avanzamento, attesa (chi aspetta chi e perché), chiave di idempotenza per gli ordini nati dagli eventi |
 | `estrazioni` | letture delle righe da un documento con Claude: fonte (mail, Drive, protocollo), mail o documento d'origine, ordine o revisione d'offerta di destinazione, stato (in attesa, fatta, non riletta, errore), tentativi, file letti con hash sha256, risultato (testata, righe, avvisi), modello e token. È insieme la coda e il registro: le righe lette ne portano l'`estrazione_id` |

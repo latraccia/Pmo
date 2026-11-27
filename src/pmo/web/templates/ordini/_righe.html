@@ -7,7 +7,7 @@
 {% from "_ds.html" import campo, selezione, csrf with context %}
 
 {%- macro cella(nome, etichetta, valore, modulo, stretto=true, segnaposto=" ", bloccato=false) -%}
-{%- set extra = ' readonly title="Dal listino: si cambia in Impostazioni → Listino oppure scegliendo Riga libera"' if bloccato else '' -%}
+{%- set extra = ' readonly title="Dal listino: si cambia in Impostazioni → Prodotti oppure scegliendo Riga libera"' if bloccato else '' -%}
 {{ campo(nome, etichetta, valore, compatto=true, affiancata=false, stretto=stretto, segnaposto=segnaposto, attr='form="' ~ modulo ~ '" data-campo-listino="' ~ nome ~ '"' ~ extra, id=modulo ~ "-" ~ nome) }}
 {%- endmacro -%}
 
@@ -31,11 +31,11 @@
 {% if righe or modificabile %}
 {%- set importi = modificabile or puo(utente, 'vedere_importi') -%}
 {% if modificabile %}
-<p class="pmo-small pmo-righe__guida"><strong>Dal listino</strong>: scegli un articolo e la riga ne riprende codice, descrizione, prezzo e IVA. Codice e descrizione restano quelli del listino; prezzo, sconto e IVA si possono cambiare. Con <strong>Riga libera</strong> scrivi tutto a mano.</p>
+<p class="pmo-small pmo-righe__guida"><strong>Dal listino</strong>: scegli un prodotto e la riga ne riprende codice, descrizione, prezzo e IVA. Codice e descrizione restano quelli del listino; prezzo, sconto e IVA si possono cambiare. Con <strong>Riga libera</strong> scrivi tutto a mano.</p>
 {% endif %}
 <div class="pmo-scroll"><table class="pmo-table pmo-righe">
   <thead><tr>
-    <th class="pmo-num">N.</th>{% if modificabile %}<th title="Articolo del listino di vendita (Impostazioni → Listino), oppure Riga libera">Dal listino</th>{% endif %}<th>Codice e descrizione</th><th class="pmo-num">Q.tà</th>{% if importi %}<th class="pmo-num">Prezzo (€)</th>
+    <th class="pmo-num">N.</th>{% if modificabile %}<th title="Prodotto del listino di vendita (Impostazioni → Prodotti), oppure Riga libera">Dal listino</th>{% endif %}<th>Codice e descrizione</th><th class="pmo-num">Q.tà</th>{% if importi %}<th class="pmo-num">Prezzo (€)</th>
     <th class="pmo-num">Sconto %</th><th class="pmo-num">IVA %</th><th class="pmo-num">Importo</th>{% endif %}{% if modificabile %}<th><span class="tr-sr-only">Azioni</span></th>{% endif %}
   </tr></thead>
   <tbody>

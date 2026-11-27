@@ -151,7 +151,7 @@ InteroFiltro = Annotated[int, BeforeValidator(lambda v: _intero_o(v, 0))]
 
 
 def _filtra_per_testo(query, testo: str):  # noqa: ANN001, ANN202
-    """Ogni parola scritta deve comparire in almeno uno tra codice, titolo, descrizione, cliente e prodotto."""
+    """Ogni parola scritta deve comparire in almeno uno tra codice, titolo, descrizione, cliente e applicazione."""
     for parola in testo.split():
         pulita = parola.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         like = f"%{pulita}%"

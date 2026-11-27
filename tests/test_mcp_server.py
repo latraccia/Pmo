@@ -132,11 +132,11 @@ def test_elenca_pratiche_filtri(dati):
     tutte = chiama(server, "elenca_pratiche")
     assert tutte["totale"] == 2
     p = next(x for x in tutte["pratiche"] if x["codice"] == dati["confermata"])
-    assert p["cliente"] == "ASL Test" and p["prodotto"] == "Gepadial" and p["stato"] == "ordine"
+    assert p["cliente"] == "ASL Test" and p["applicazione"] == "Gepadial" and p["stato"] == "ordine"
     assert p["importi"]["ordine"] == 11500 and p["giorni_alla_scadenza"] == 10 and p["solleciti_aperti"] == 1
 
     assert chiama(server, "elenca_pratiche", cliente="azienda test")["totale"] == 2  # per alias
-    assert chiama(server, "elenca_pratiche", prodotto="dialisi")["totale"] == 1
+    assert chiama(server, "elenca_pratiche", applicazione="dialisi")["totale"] == 1
     assert chiama(server, "elenca_pratiche", testo="PORTALE")["totale"] == 1
     assert chiama(server, "elenca_pratiche", verifica="proposto")["pratiche"][0]["codice"] == dati["proposta"]
     assert chiama(server, "elenca_pratiche", scadenza_entro_giorni=5)["totale"] == 0
