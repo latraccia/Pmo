@@ -514,7 +514,7 @@ def _assegnazioni(file: Path, applica: bool, scrivi: bool, esporta, importa, com
                 n = esporta(session, file)
             except PermissionError as exc:
                 raise typer.BadParameter(f"non riesco a scrivere {file}: chiudilo in Excel e riprova") from exc
-            typer.echo(f"{n} righe in {file}: compila {colonna} (email, parte prima della @ o nome), poi")
+            typer.echo(f"{n} righe in {file}: compila {colonna} (email, parte prima della @, nome o cognome), poi")
             typer.echo(f"  pmo {comando} {file} --applica           (prova a vuoto)")
             typer.echo(f"  pmo {comando} {file} --applica --scrivi  (assegna)")
             return

@@ -4,7 +4,7 @@
 - `commesse_responsabili.csv`: responsabile e sostituto di ogni commessa aperta.
 
 Il file esportato contiene la situazione attuale: si corregge e si reimporta, con una prova a vuoto prima. Una persona
-si indica con l'email, con la parte prima della @ («fnicoletti») o con il nome; una cella vuota toglie l'assegnazione.
+si indica con l'email, con la parte prima della @ («fnicoletti»), con il nome o con il cognome; una cella vuota toglie l'assegnazione.
 Le commesse chiuse e annullate non sono nel file e non si toccano.
 """
 
@@ -33,13 +33,24 @@ class EsitoAssegnazioni:
     scartate: list[tuple[int, str]] = field(default_factory=list)
 
 
+def _chiavi(u: User) -> set[str]:
+    """Email, parte prima della @, nome completo, cognome, «nome cognome» e «cognome nome» (primo nome e ultima parola)."""
+    parole = (u.nome or "").lower().split()
+    chiavi = {u.email.lower(), u.email.split("@")[0].lower(), " ".join(parole)}
+    if len(parole) >= 2:
+        nome, cognome = parole[0], parole[-1]
+        chiavi |= {cognome, f"{nome} {cognome}", f"{cognome} {nome}", " ".join(parole[1:] + parole[:1])}
+    return chiavi
+
+
 class Persone:
-    """Trova un utente attivo dall'email, dalla parte prima della @ o dal nome (maiuscole e spazi non contano)."""
+    """Trova un utente attivo dall'email, dalla parte prima della @, dal nome o dal cognome (maiuscole e spazi non
+    contano). Un cognome condiviso da due persone è ambiguo: serve il nome o l'email."""
 
     def __init__(self, session: Session):
         self.per_chiave: dict[str, User | None] = {}
         for u in session.scalars(select(User).where(User.attivo.is_(True))).all():
-            for chiave in {u.email.lower(), u.email.split("@")[0].lower(), " ".join((u.nome or "").lower().split())}:
+            for chiave in _chiavi(u):
                 if not chiave:
                     continue
                 # due persone con la stessa chiave (lo stesso nome): la chiave non basta, serve l'email

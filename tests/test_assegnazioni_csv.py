@@ -70,3 +70,21 @@ def test_responsabili(db, tmp_path):
     assert (p1.responsabile.email, p1.sostituto.email) == ("anna@latraccia.it", "luca@latraccia.it") and p2.responsabile is None
     assert a.importa_responsabili(db, f, scrivi=False).invariate == 1  # rilanciato: niente da cambiare
     assert {r["commessa"] for _, r in file_csv.leggi_tabella(f, a.ALIAS_COMMESSE)} == {p1.codice, p2.codice}
+
+
+def test_persone_dal_cognome(db):
+    from pmo.db.models import User
+    from pmo.services.assegnazioni_csv import Persone
+
+    db.add_all([
+        User(email="rlaudadio@latraccia.it", nome="Roberto Laudadio", ruolo="commerciale"),
+        User(email="egravela@latraccia.it", nome="Emanuele Claudio Gravela", ruolo="direzione"),
+        User(email="vgravela@latraccia.it", nome="Vito Domenico Gravela", ruolo="direzione"),
+    ])
+    db.flush()
+    persone = Persone(db)
+    assert persone.trova("Laudadio")[0].email == "rlaudadio@latraccia.it"
+    assert persone.trova("laudadio roberto")[0].email == "rlaudadio@latraccia.it"
+    assert persone.trova("gravela emanuele")[0].email == "egravela@latraccia.it"
+    assert persone.trova("Emanuele Gravela")[0].email == "egravela@latraccia.it"
+    assert "ambiguo" in persone.trova("gravela")[1]
