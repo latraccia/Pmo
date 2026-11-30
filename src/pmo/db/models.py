@@ -173,6 +173,14 @@ FASE_PER_EVENTO: dict[str, StatoPratica | None] = {
 }
 
 
+# Eventi che dicono che si sta già lavorando (non solo parlando): senza un ordine sono lavoro scoperto.
+EVENTI_DI_LAVORO: frozenset[str] = frozenset({
+    TipoEvento.SPECIFICHE_RICEVUTE, TipoEvento.SPECIFICHE_INVIATE, TipoEvento.SVILUPPO_AVVIATO, TipoEvento.SAL,
+    TipoEvento.CONSEGNA_EFFETTUATA, TipoEvento.COLLAUDO, TipoEvento.SAL_FIRMATO,
+})
+FASI_PRIMA_DELL_ORDINE: frozenset[str] = frozenset({"bozza", "stima", "offerta"})
+
+
 class TipoFonte(enum.StrEnum):
     EMAIL = "email"
     DRIVE = "drive"
@@ -350,12 +358,15 @@ class Cliente(Base):
     codice_vte: Mapped[str] = mapped_column(String(50), default="")  # identificativo nel CRM VTE
     codice_sdi: Mapped[str] = mapped_column(String(10), default="", server_default="")  # codice destinatario fatture
     team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"))  # team di riferimento
+    # il commerciale che segue il cliente: le commesse del cliente lo ereditano
+    commerciale_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     note: Mapped[str] = mapped_column(Text, default="")
     attivo: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
 
     pratiche: Mapped[list[Pratica]] = relationship(back_populates="cliente")
     team: Mapped[Team | None] = relationship()
+    commerciale: Mapped[User | None] = relationship(foreign_keys=[commerciale_user_id])
     contatti: Mapped[list[ContattoCliente]] = relationship(
         back_populates="cliente", cascade="all, delete-orphan", order_by="ContattoCliente.nome"
     )
@@ -522,6 +533,21 @@ class Pratica(Base):
     @property
     def attiva(self) -> bool:
         return self.stato in {s.value for s in STATI_ATTIVI}
+
+    @property
+    def commerciale(self) -> User | None:
+        """Il commerciale della commessa: quello che segue il suo cliente."""
+        return self.cliente.commerciale if self.cliente is not None else None
+
+    @property
+    def lavoro_senza_ordine(self) -> bool:
+        """Si lavora già (eventi di lavoro confermati) ma la commessa è ancora prima dell'ordine e non ne ha uno."""
+        if self.interna or self.stato not in FASI_PRIMA_DELL_ORDINE or self.ordini:
+            return False
+        confermati = [e for e in self.eventi if e.stato_verifica == StatoVerifica.CONFERMATO]
+        if any(e.tipo == TipoEvento.ORDINE_RICEVUTO for e in confermati):
+            return False
+        return any(e.tipo in EVENTI_DI_LAVORO for e in confermati)
 
     @property
     def interna(self) -> bool:

@@ -231,7 +231,7 @@ def test_numero_doppio_e_evento_eliminato_dalle_pagine(client, scenario, db):
     db.expire_all()
     assert db.get(Ordine, due).numero == "N-2" and db.get(Ordine, uno).numero == "N-1"
     # un "ordine ricevuto" eliminato dalla cronologia porta via l'ordine che aveva creato
-    evento = svc.aggiungi_evento(db, db.get(type(pa), pa.id), tipo=TipoEvento.ORDINE_RICEVUTO, titolo="Per errore", importo=9, chiave="k-web")
+    evento = svc.aggiungi_evento(db, db.get(type(pa), pa.id), tipo=TipoEvento.ORDINE_RICEVUTO, titolo="Per errore", importo=9, chiave="k-web", dati={"riferimenti": {"numero_ordine": "N-9"}})
     db.commit()
     eid = evento.id
     creato = db.query(Ordine).filter_by(evento_id=eid).one().id

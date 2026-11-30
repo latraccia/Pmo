@@ -17,11 +17,12 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from pmo.config import get_settings
 from pmo.db.base import utcnow
 from pmo.db.models import (
+    FASI_PRIMA_DELL_ORDINE,
     STATI_TERMINALI,
     Evento,
     Messaggio,
@@ -44,6 +45,7 @@ AZIONI_DA_FARE: dict[str, str] = {
     "attese": "In attesa di una risposta, in entrambi i sensi",
     "solleciti": "Con solleciti aperti",
     "scadenza": "Scadenza superata o vicina",
+    "senza_ordine": "Lavoro senza ordine",
     "qualsiasi": "Qualsiasi azione da fare",
 }
 
@@ -231,8 +233,19 @@ def pratiche_con_azioni(
             .distinct()
         )
     )
+    # Si lavora (specifiche, sviluppo, consegne…) ma la commessa è ancora prima dell'ordine e non ne ha uno.
+    senza_ordine = {
+        p.id
+        for p in session.scalars(
+            select(Pratica)
+            .options(selectinload(Pratica.cliente), selectinload(Pratica.eventi), selectinload(Pratica.ordini))
+            .where(Pratica.stato.in_(list(FASI_PRIMA_DELL_ORDINE)), Pratica.stato_verifica != StatoVerifica.RIFIUTATO.value)
+        )
+        if p.lavoro_senza_ordine
+    }
     return {
         "risposta": risposta,
+        "senza_ordine": senza_ordine,
         "attesa_cliente": attesa_cliente,
         "attese": risposta | attesa_cliente,
         "solleciti": solleciti,

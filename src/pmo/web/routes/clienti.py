@@ -149,7 +149,14 @@ def dettaglio(request: Request, cliente_id: int, session: Session = Depends(get_
         altri_clienti=[c for c in altri if c.id != cliente.id],
         domini_proposti=svc.domini_proposti(session, cliente.id),
         teams=session.scalars(select(Team).where(Team.attivo.is_(True)).order_by(Team.nome)).all(),
+        commerciali=_commerciali(session),
     )
+
+
+def _commerciali(session: Session) -> list[User]:
+    """Chi può seguire un cliente: gli utenti attivi, prima i commerciali."""
+    utenti = session.scalars(select(User).where(User.attivo.is_(True))).all()
+    return sorted(utenti, key=lambda u: (u.ruolo != "commerciale", (u.nome or u.email).lower()))
 
 
 @router.post("/clienti", dependencies=[Depends(verifica_csrf)])
@@ -193,6 +200,7 @@ def modifica(
     codice_vte: str = Form(""),
     codice_sdi: str = Form(""),
     team_id: str = Form(""),
+    commerciale_user_id: str = Form(""),
     note: str = Form(""),
     attivo: str = Form(""),
     session: Session = Depends(get_db, scope="function"),
@@ -222,6 +230,9 @@ def modifica(
     for campo in CAMPI_ANAGRAFICA:
         setattr(cliente, campo, valori[campo].strip())
     cliente.team_id = int(team_id) if team_id.strip().isdigit() and session.get(Team, int(team_id)) else None
+    cliente.commerciale_user_id = (
+        int(commerciale_user_id) if commerciale_user_id.strip().isdigit() and session.get(User, int(commerciale_user_id)) else None
+    )
     cliente.note = note
     cliente.attivo = bool(attivo)
     try:

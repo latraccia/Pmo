@@ -119,3 +119,36 @@ def test_commesse_interne_senza_solleciti_e_in_p5(db):
     esterna.cliente = noi
     esegui_regole(db)
     assert all(s.stato == StatoSollecito.RISOLTO for s in _solleciti(db, esterna).values())
+
+
+def test_lavoro_senza_ordine_e_bozza_ferma(db):
+    from pmo.db.models import Cliente, Evento
+    from pmo.services.richieste import pratiche_con_azioni
+
+    asl = Cliente(nome="ASL Lavoro", tipo="sanita")
+    noi = Cliente(nome="LA TRACCIA interna", tipo="interno")
+    db.add_all([asl, noi])
+    db.flush()
+    integrazione = _pratica(db, "Integrazione senza ordine", StatoPratica.BOZZA, cliente=asl)
+    db.add(Evento(pratica_id=integrazione.id, tipo=TipoEvento.SVILUPPO_AVVIATO, titolo="Sviluppo avviato", data_evento=datetime.now(UTC), stato_verifica=StatoVerifica.CONFERMATO))
+    proposto = _pratica(db, "Solo proposto", StatoPratica.OFFERTA, cliente=asl)
+    db.add(Evento(pratica_id=proposto.id, tipo=TipoEvento.SPECIFICHE_RICEVUTE, titolo="Specifiche", data_evento=datetime.now(UTC), stato_verifica=StatoVerifica.PROPOSTO))
+    interna = _pratica(db, "Sviluppo interno", StatoPratica.BOZZA, cliente=noi)
+    db.add(Evento(pratica_id=interna.id, tipo=TipoEvento.SVILUPPO_AVVIATO, titolo="Sviluppo", data_evento=datetime.now(UTC), stato_verifica=StatoVerifica.CONFERMATO))
+    idea = _pratica(db, "Idea vecchia", StatoPratica.BOZZA, giorni_in_stato=40, cliente=asl)
+    nuova_idea = _pratica(db, "Idea nuova", StatoPratica.BOZZA, giorni_in_stato=5, cliente=asl)
+    db.flush()
+    db.expire_all()
+
+    esegui_regole(db)
+    assert "lavoro_senza_ordine" in _solleciti(db, integrazione)
+    assert "lavoro_senza_ordine" not in _solleciti(db, proposto)  # l'evento non è confermato
+    assert _solleciti(db, interna) == {}
+    assert "bozza_ferma" in _solleciti(db, idea) and "bozza_ferma" not in _solleciti(db, nuova_idea)
+    assert pratiche_con_azioni(db, {}, {})["senza_ordine"] == {integrazione.id}
+
+    # arriva l'ordine: la segnalazione si chiude da sola
+    svc.aggiungi_evento(db, integrazione, tipo=TipoEvento.ORDINE_RICEVUTO, titolo="Ordine ricevuto")
+    db.expire_all()
+    esegui_regole(db)
+    assert _solleciti(db, integrazione)["lavoro_senza_ordine"].stato == StatoSollecito.RISOLTO

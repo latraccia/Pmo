@@ -75,3 +75,11 @@ def test_trova_cliente_per_alias(db):
     assert svc.trova_cliente(db, "Sconosciuto") is None
     nuovo = svc.trova_cliente(db, "Nuovo Ente", crea=True)
     assert nuovo is not None and nuovo.nome == "Nuovo Ente"
+
+
+def test_tipo_dei_clienti_creati_dall_ia():
+    from pmo.services.pratiche import tipo_cliente_dal_nome as tipo
+
+    assert [tipo(n) for n in ("ASL Bari", "A.S.P. Messina", "Policlinico di Milano", "AZIENDA OSPEDALIERA DI PARMA", "ASST del Garda")] == ["sanita"] * 5
+    assert [tipo(n) for n in ("Regione Puglia", "Comune di Matera")] == ["pa", "pa"]
+    assert [tipo(n) for n in ("Engineering", "Aspen srl", "GADOMED S.R.L.")] == ["altro"] * 3  # da rivedere a mano

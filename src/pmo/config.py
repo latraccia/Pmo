@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     claude_effort: str = "low"
     claude_max_tokens: int = 8000
     claude_fallbacks: bool = True
+    # Cascata: un modello economico classifica per primo ogni thread; la sua risposta vale solo se è sicura
+    # (confidenza >= soglia) e semplice (mail irrilevanti o collegate a una commessa esistente, senza offerte, ordini
+    # o fatture). Altrimenti il thread passa a `claude_model`. Vuoto = niente cascata. Vale per le mail, non per i
+    # documenti di Drive né per la lettura delle righe.
+    claude_model_primo: str = "claude-haiku-5-5"
+    cascata_soglia: float = 0.8
     link_confidence_threshold: float = 0.8  # sotto questa soglia il collegamento va verificato
     event_confidence_threshold: float = 0.7  # sotto questa soglia l'evento resta "proposto"
     # Righe di ordini e offerte lette dai documenti (PDF, Word) degli eventi confermati.

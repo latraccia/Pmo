@@ -73,7 +73,7 @@ class Catalogo:
     @staticmethod
     def testo_candidate(candidate: Candidate) -> str:
         righe = [
-            "## Pratiche candidate (codice | titolo | cliente | tipo | applicazione | stato | priorità | ultimo evento | riferimenti | perché è qui)",
+            "## Pratiche candidate (codice | titolo | cliente | tipo | applicazione | stato | ultimo evento | riferimenti | perché è qui)",
             "Scelte dal programma per cliente e per riferimenti citati nel testo. Le pratiche segnate [gestionale] sono "
             "gli ordini aperti: una mail su un lavoro già ordinato va collegata a quella. Proponi una pratica nuova solo per "
             "un'opportunità senza ordine (richiesta, stima, offerta in corso) che non è in elenco. Un codice PMO citato nel "
@@ -85,13 +85,13 @@ class Catalogo:
             cliente = pr.cliente.nome if pr.cliente else "-"
             prodotto = pr.prodotto.nome if pr.prodotto else "-"
             ultimo = pr.ultimo_evento_at.date().isoformat() if pr.ultimo_evento_at else "-"
-            rif = "; ".join(f"{k}={v}" for k, v in (pr.riferimenti or {}).items() if v) or "-"
+            rif = "; ".join(f"{k}={v}" for k, v in (pr.riferimenti or {}).items() if v)[:200] or "-"
             verifica = "" if pr.stato_verifica == StatoVerifica.CONFERMATO else " (proposta, da confermare)"
             origine = " [gestionale]" if pr.origine == "gestionale" else ""
             perche = ", ".join(candidate.motivi.get(pr.id, [])) or "-"
             righe.append(
-                f"- {pr.codice} | {pr.titolo[:160]}{origine} | {cliente} | {'interna' if pr.interna else pr.tipo} | {prodotto} | {pr.stato}{verifica} | "
-                f"{pr.priorita} | {ultimo} | {rif} | {perche}"
+                f"- {pr.codice} | {pr.titolo[:120]}{origine} | {cliente} | {'interna' if pr.interna else pr.tipo} | {prodotto} | {pr.stato}{verifica} | "
+                f"{ultimo} | {rif} | {perche}"
             )
         return "\n".join(righe)
 

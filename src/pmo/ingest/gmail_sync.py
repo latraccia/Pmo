@@ -21,8 +21,14 @@ from pmo.connectors.google_oauth import credentials_per_account
 from pmo.db.base import utcnow
 from pmo.db.models import Account, Messaggio, Pratica, StatoMessaggio, StatoPratica, SyncRun
 from pmo.ingest.catalogo import Catalogo, carica_catalogo
-from pmo.ingest.classifier import Classificatore, ErroreClassificazione, crea_classificatore
-from pmo.ingest.filters import FiltriRumore, strip_quoted, tronca
+from pmo.ingest.classifier import (
+    Classificatore,
+    ErroreClassificazione,
+    crea_classificatore,
+    istantanea_uso,
+    uso_del_giro,
+)
+from pmo.ingest.filters import FiltriRumore, strip_quoted, togli_disclaimer, tronca
 from pmo.ingest.linker import collega_messaggio
 from pmo.ingest.serie_errori import MOTIVO_INTERRUZIONE, SERIE_ERRORI_MAX, annulla_tentativi
 from pmo.ingest.text_extract import estrai_testo
@@ -306,7 +312,7 @@ def _prompt_thread(
             f"\n--- Messaggio id={m.gmail_message_id} ({direzione}) ---\n"
             f"Data: {m.data.isoformat()}\nDa: {m.from_name} <{m.from_email}>\nA: {', '.join(m.to_emails)}\n"
             f"Cc: {', '.join(m.cc_emails)}\nOggetto: {m.subject}\n"
-            f"Allegati: {', '.join(a.get('filename', '') for a in m.attachments) or 'nessuno'}\n\n{m.body_text}"
+            f"Allegati: {', '.join(a.get('filename', '') for a in m.attachments) or 'nessuno'}\n\n{togli_disclaimer(m.body_text)}"
         )
         if m.attachments_text:
             parti.append(f"\n{m.attachments_text}")
@@ -357,6 +363,7 @@ def classifica_messaggi(
 
     contatori = {"messaggi": 0, "thread": 0, "classificati": 0, "da_rivedere": 0, "ignorati": 0, "errori": 0}
     catalogo_testo = catalogo.testo_prompt()
+    uso_prima = istantanea_uso(classificatore)
     serie: list[tuple[list[Messaggio], list]] = []  # errori temporanei consecutivi
     for thread_id, messaggi in per_thread.items():
         contatori["thread"] += 1
@@ -407,9 +414,7 @@ def classifica_messaggi(
                 "classificati" if m.stato == StatoMessaggio.CLASSIFICATO else ("ignorati" if m.stato == StatoMessaggio.IGNORATO else "da_rivedere")
             ] += 1
         session.commit()
-    uso = getattr(classificatore, "uso", None)
-    if uso is not None:
-        contatori["token"] = uso.to_dict()
+    contatori.update(uso_del_giro(classificatore, uso_prima))
     run.contatori = contatori
     run.stato = "ok" if contatori["errori"] == 0 else "errore"
     run.finished_at = utcnow()

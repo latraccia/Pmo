@@ -1,9 +1,14 @@
 """Notifica email: riepilogo giornaliero dei solleciti e degli elementi da verificare, via Gmail API o SMTP.
 
 Nel codice si chiama ancora "digest". È personale: va all'indirizzo email di ogni utente attivo che ha la notifica email
-attiva (User.riceve_digest), ed è l'unico modo di sceglierne i destinatari. Ogni utente riceve una mail con i soli solleciti ed elementi da verificare delle pratiche,
-mail e documenti che può vedere nell'applicazione (ruolo e team, vedi pmo.permessi). Un indirizzo che non corrisponde a
-un utente attivo del PMO non riceve nulla: non si saprebbe cosa può vedere.
+attiva (User.riceve_digest), ed è l'unico modo di sceglierne i destinatari. Ognuno riceve solo ciò che lo riguarda:
+
+- i solleciti delle SUE commesse: quelle in cui è responsabile o sostituto, o di cui segue il cliente come commerciale;
+- le commesse senza responsabile né sostituto vanno ai responsabili (ruolo) del loro team, che devono assegnarle;
+- le verifiche (mail, documenti e commesse proposte dall'IA) delle caselle che possiede e delle sue commesse.
+
+Chi non ha niente non riceve la mail: chi vuole il quadro completo (direzione, coordinatori) lo trova nell'applicazione.
+Un indirizzo che non corrisponde a un utente attivo del PMO non riceve nulla.
 """
 
 from __future__ import annotations
@@ -16,7 +21,7 @@ from datetime import date
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from pmo.config import GMAIL_SEND, Settings, get_settings
@@ -25,6 +30,7 @@ from pmo.connectors.google_oauth import credentials_per_account, scope_presente
 from pmo.db.base import utcnow
 from pmo.db.models import (
     Account,
+    Cliente,
     Documento,
     Messaggio,
     Pratica,
@@ -35,7 +41,7 @@ from pmo.db.models import (
     SyncRun,
     User,
 )
-from pmo.permessi import filtra_elementi, filtra_pratiche
+from pmo.permessi import Ruolo, filtra_pratiche, team_ids
 from pmo.rules.engine import ordina_gravita
 
 log = logging.getLogger(__name__)
@@ -52,6 +58,28 @@ class ContenutoDigest:
     contatori: dict[str, int] = field(default_factory=dict)
 
 
+def condizione_personale(utente: User):  # noqa: ANN201
+    """Le commesse che riguardano l'utente, per il riepilogo (non la visibilità: quella resta più ampia)."""
+    mie = or_(
+        Pratica.responsabile_user_id == utente.id,
+        Pratica.sostituto_user_id == utente.id,
+        Pratica.cliente_id.in_(select(Cliente.id).where(Cliente.commerciale_user_id == utente.id)),
+    )
+    ids = team_ids(utente)
+    if utente.ruolo == Ruolo.RESPONSABILE and ids:
+        senza_nessuno = and_(Pratica.responsabile_user_id.is_(None), Pratica.sostituto_user_id.is_(None), Pratica.team_id.in_(ids))
+        return or_(mie, senza_nessuno)
+    return mie
+
+
+def _caselle_personali(utente: User):  # noqa: ANN202
+    """Le caselle dell'utente e, per un responsabile, quelle dei suoi team: da lì arrivano le sue verifiche."""
+    condizioni = [Account.owner_user_id == utente.id]
+    if utente.ruolo == Ruolo.RESPONSABILE and team_ids(utente):
+        condizioni.append(Account.team_id.in_(team_ids(utente)))
+    return select(Account.id).where(or_(*condizioni))
+
+
 def _solleciti_aperti(session: Session, oggi: date, utente: User | None) -> list[Sollecito]:
     query = (
         select(Sollecito)
@@ -59,7 +87,8 @@ def _solleciti_aperti(session: Session, oggi: date, utente: User | None) -> list
         .where(Sollecito.stato.in_([StatoSollecito.APERTO.value, StatoSollecito.IN_CARICO.value]))
     )
     if utente is not None:
-        query = query.where(Sollecito.pratica_id.in_(filtra_pratiche(select(Pratica.id), utente)))
+        personali = select(Pratica.id).where(condizione_personale(utente))
+        query = query.where(Sollecito.pratica_id.in_(filtra_pratiche(personali, utente)))
     righe = session.scalars(query).all()
     righe = [s for s in righe if not (s.snooze_fino and s.snooze_fino > oggi)]
     righe.sort(key=lambda s: (ordina_gravita(s.gravita), s.notificato_il is not None, s.pratica.codice))
@@ -69,14 +98,18 @@ def _solleciti_aperti(session: Session, oggi: date, utente: User | None) -> list
 def componi_digest(
     session: Session, settings: Settings | None = None, oggi: date | None = None, utente: User | None = None
 ) -> ContenutoDigest:
-    """Il digest visto da `utente` (solo ciò che può vedere). Senza utente, il riepilogo completo (uso interno e test)."""
+    """Il riepilogo di `utente` (solo ciò che lo riguarda, vedi sopra). Senza utente, quello completo (uso interno e test)."""
     settings = settings or get_settings()
     oggi = oggi or date.today()
     solleciti = _solleciti_aperti(session, oggi, utente)
 
     def conta(query, modello=None) -> int:  # noqa: ANN001
         if utente is not None:
-            query = filtra_pratiche(query, utente) if modello is None else filtra_elementi(query, utente, modello)
+            personali = filtra_pratiche(select(Pratica.id).where(condizione_personale(utente)), utente)
+            if modello is None:
+                query = query.where(or_(Pratica.id.in_(personali), Pratica.account_id.in_(_caselle_personali(utente))))
+            else:
+                query = query.where(or_(modello.pratica_id.in_(personali), modello.account_id.in_(_caselle_personali(utente))))
         return int(session.scalar(query) or 0)
 
     da_rivedere_msg = conta(select(func.count(Messaggio.id)).where(Messaggio.stato == StatoMessaggio.DA_RIVEDERE.value), Messaggio)
@@ -177,9 +210,12 @@ def invia_digest(
     session.add(run)
     session.flush()
     utenti, esclusi = _personali(session, destinatari or destinatari_digest(session, settings))
-    contenuti = {u.email: componi_digest(session, settings, utente=u) for u in utenti}
+    tutti = {u.email: componi_digest(session, settings, utente=u) for u in utenti}
+    # chi non ha né solleciti né verifiche non riceve una mail vuota
+    contenuti = {e: c for e, c in tutti.items() if c.contatori["solleciti"] or c.contatori["da_rivedere"] or c.contatori["pratiche_proposte"]}
     esito: dict = {
         "destinatari": list(contenuti),
+        "senza_novita": [e for e in tutti if e not in contenuti],
         "esclusi": esclusi,
         "contatori": {email: c.contatori for email, c in contenuti.items()},
         "inviato": False,
@@ -197,6 +233,13 @@ def invia_digest(
     inviati: list[str] = []
     try:
         if not contenuti:
+            if tutti:
+                esito["nota"] = "Oggi nessuno ha solleciti o verifiche: nessuna mail da inviare."
+                run.stato = "ok"
+                run.contatori = {"destinatari": 0, "senza_novita": len(tutti), "esclusi": len(esclusi)}
+                run.finished_at = utcnow()
+                session.commit()
+                return esito
             raise RuntimeError("Nessun destinatario: nessun utente attivo ha la notifica email attiva")
         account = _account_mittente(session)
         if account is None and not settings.smtp_host:

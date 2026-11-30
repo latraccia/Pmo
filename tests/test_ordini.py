@@ -414,3 +414,18 @@ def test_ordine_dall_offerta_quantita_residua_e_revisione_in_bozza(db, commessa)
     verifica_ordine(db, primo)
     secondo = svc_ordini.ordine_da_revisione(db, revisione, numero="A2")
     assert secondo.righe[0].quantita == D(6) and secondo.totale == D("3000.00")
+
+
+def test_ordine_senza_numero_si_aggancia_all_ordine_recente(db, commessa):
+    """La mail interna che annuncia un ordine appena arrivato non crea un secondo ordine vuoto."""
+    from pmo.db.models import Ordine, TipoEvento
+
+    primo = svc.aggiungi_evento(db, commessa, tipo=TipoEvento.ORDINE_RICEVUTO, titolo="Ordine T4-1", importo=D("4500"),
+                                dati={"riferimenti": {"numero_ordine": "T4-1"}})
+    annuncio = svc.aggiungi_evento(db, commessa, tipo=TipoEvento.ORDINE_RICEVUTO, titolo="Comunicata ai colleghi la nuova fornitura")
+    ordini = db.query(Ordine).filter_by(pratica_id=commessa.id).all()
+    assert len(ordini) == 1 and ordini[0].numero == "T4-1" and ordini[0].totale == D("4500")
+    assert primo.id != annuncio.id
+    # un ordine di integrazione vero, con il suo numero, resta separato
+    svc.aggiungi_evento(db, commessa, tipo=TipoEvento.ORDINE_RICEVUTO, titolo="Integrazione", dati={"riferimenti": {"numero_ordine": "T4-2"}})
+    assert {o.numero for o in db.query(Ordine).filter_by(pratica_id=commessa.id)} == {"T4-1", "T4-2"}

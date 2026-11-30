@@ -157,6 +157,7 @@ def _sintesi(pratica: Pratica, solleciti_aperti: int = 0) -> dict[str, Any]:
         "priorita": pratica.etichetta_priorita,
         "priorita_manuale": {"motivo": pratica.priorita_motivo} if pratica.priorita_manuale else None,
         "responsabile": pratica.responsabile.nome if pratica.responsabile else None,
+        "commerciale": pratica.commerciale.nome if pratica.commerciale else None,
         "data_apertura": _data(pratica.data_apertura),
         "data_scadenza": _data(pratica.data_scadenza),
         "giorni_alla_scadenza": _giorni_a(pratica.data_scadenza),

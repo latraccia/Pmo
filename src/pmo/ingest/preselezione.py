@@ -20,9 +20,11 @@ from dataclasses import dataclass, field
 
 from pmo.db.models import Cliente, Pratica
 
-MAX_CANDIDATE = 40
-MAX_RECENTI = 10
-MAX_SIMILI = 10
+# Le candidate si pagano a ogni thread (non sono in cache): poche e pertinenti. L'elenco breve di tutte le commesse
+# aperte sta comunque nel catalogo in cache, quindi una commessa fuori da qui resta collegabile.
+MAX_CANDIDATE = 25
+MAX_RECENTI = 5
+MAX_SIMILI = 5
 MAX_TESTO = 60_000
 
 _ANNO_NUM = re.compile(r"^(\d{4})\s*/\s*(\d{1,5})$")

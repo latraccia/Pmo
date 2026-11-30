@@ -53,6 +53,7 @@
         {{ campo("codice_vte", "Codice nel CRM (VTE)", cliente.codice_vte) }}
         {{ campo("codice_sdi", "Codice SDI", cliente.codice_sdi, aiuto="Codice destinatario per le fatture") }}
         {% call selezione("team_id", "Team di riferimento") %}<option value="">Nessuno</option>{% for t in teams %}<option value="{{ t.id }}" {{ 'selected' if cliente.team_id == t.id }}>{{ t.nome }}</option>{% endfor %}{% endcall %}
+        {% call selezione("commerciale_user_id", "Commerciale di riferimento") %}<option value="">Nessuno</option>{% for u in commerciali %}<option value="{{ u.id }}" {{ 'selected' if cliente.commerciale_user_id == u.id }}>{{ u.nome or u.email }}{% if u.ruolo != 'commerciale' %} ({{ u.ruolo }}){% endif %}</option>{% endfor %}{% endcall %}
       </div>
       <div class="pmo-grid">
         {{ campo("alias", "Alias", cliente.alias | join(', '), aiuto="Altri nomi con cui compare nelle mail, separati da virgola") }}

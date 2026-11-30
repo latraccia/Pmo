@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from pmo.db.base import utcnow
 from pmo.db.models import (
+    ETICHETTE_EVENTO,
+    EVENTI_DI_LAVORO,
     Conformita,
     Evento,
     Gravita,
@@ -118,6 +120,35 @@ def valuta_pratica(pratica: Pratica, regole: dict[str, Regola], *, oggi: date, a
                     regola.gravita,
                     f"Stima richiesta da {giorni_in_stato} giorni e non inviata",
                     "È stata richiesta una stima o un preventivo ma non risulta ancora inviato.",
+                    {"giorni": giorni_in_stato},
+                )
+            )
+
+    regola = attiva("lavoro_senza_ordine")
+    if regola and pratica.lavoro_senza_ordine:
+        lavori = sorted(
+            {ETICHETTE_EVENTO.get(e.tipo, e.tipo).lower() for e in pratica.eventi if e.tipo in EVENTI_DI_LAVORO and e.stato_verifica == StatoVerifica.CONFERMATO}
+        )
+        esiti.append(
+            Esito(
+                regola.codice,
+                regola.gravita,
+                "Si lavora senza ordine",
+                f"La commessa è in {pratica.stato} e non ha un ordine, ma ci sono già {', '.join(lavori)}: "
+                "serve un'offerta e un ordine che coprano il lavoro.",
+                {"lavori": lavori},
+            )
+        )
+
+    regola = attiva("bozza_ferma")
+    if regola and pratica.stato == StatoPratica.BOZZA and giorni_in_stato >= (regola.soglia_giorni or 0):
+        if not _ha_evento(pratica, TipoEvento.STIMA_INVIATA, TipoEvento.OFFERTA_INVIATA):
+            esiti.append(
+                Esito(
+                    regola.codice,
+                    regola.gravita,
+                    f"Bozza ferma da {giorni_in_stato} giorni",
+                    "La commessa è un'idea o una richiesta senza stima né offerta: decidere se preparare un'offerta o annullarla.",
                     {"giorni": giorni_in_stato},
                 )
             )

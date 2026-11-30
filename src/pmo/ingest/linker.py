@@ -84,7 +84,10 @@ def crea_pratica_proposta(
     cliente_hint_email: str | None = None,
     riferimenti: dict | None = None,
     data_riferimento: datetime | None = None,
+    con_ordine: bool = False,
 ) -> Pratica:
+    """La commessa proposta dall'IA. Senza un ordine ricevuto (`con_ordine`) non nasce oltre l'offerta: un'idea o un
+    progetto di cui si parla ma che non ha ordine né offerta è una bozza, anche se ci sono già riunioni o specifiche."""
     esistente = _pratica_proposta_simile(session, proposta)
     if esistente is not None:
         return esistente
@@ -99,6 +102,8 @@ def crea_pratica_proposta(
     try:
         stato = StatoPratica(proposta.stato_iniziale).value
     except ValueError:
+        stato = StatoPratica.BOZZA.value
+    if not con_ordine and svc.oltre_l_offerta(stato):
         stato = StatoPratica.BOZZA.value
     pratica = svc.crea_pratica(
         session,
@@ -176,6 +181,15 @@ def _aggiungi_eventi(
     return creati
 
 
+def _eventi_del_risultato(risultato) -> list:  # noqa: ANN001
+    """Gli eventi di un risultato: una lista per i messaggi, uno solo (o nessuno) per i documenti."""
+    eventi = getattr(risultato, "eventi", None)
+    if eventi is not None:
+        return list(eventi)
+    evento = getattr(risultato, "evento", None)
+    return [evento] if evento is not None else []
+
+
 def _risolvi_pratica(
     session: Session,
     catalogo: Catalogo,
@@ -207,6 +221,7 @@ def _risolvi_pratica(
             cliente_hint_email=cliente_hint_email,
             riferimenti=riferimenti,
             data_riferimento=data_riferimento,
+            con_ordine=any(e.tipo == "ordine_ricevuto" for e in _eventi_del_risultato(risultato)),
         )
         return pratica, "ai", False
     return None, None, False

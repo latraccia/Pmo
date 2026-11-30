@@ -153,6 +153,33 @@ def strip_quoted(testo: str, mantieni_inoltri: bool = True) -> str:
     return testo.strip()
 
 
+# Le avvertenze legali in fondo alle mail («Le informazioni contenute in questo messaggio…»): per l'IA sono solo
+# testo da pagare. Un blocco (righe tra due righe vuote) si toglie se contiene una di queste frasi ed è corto.
+_DISCLAIMER_RE = re.compile(
+    r"informazioni contenute (nel|in questo|nella presente)|questo messaggio (e|ed) (i suoi |gli )?allegati|"
+    r"(messaggio|comunicazione|e-?mail) (è|e') (riservat|destinat)|ricevuto (questo|il presente) (messaggio|documento|e-?mail) per errore|"
+    r"destinat\w+ esclusivamente|information contained in this (communication|message|e-?mail)|"
+    r"(this|the) (e-?mail|message|communication) (and|including) (any|the|its) (relative )?attachments|"
+    r"received this (e-?mail|message|communication) in error|intended (solely|only|exclusively) for|"
+    r"d\.?\s?lgs\.?\s?196/2003|(gdpr|regolamento (ue|europeo)) (n\.\s?)?(2016/)?679|art\. 616 c\.p|"
+    r"prima di stampare|please consider the environment|pensa all'ambiente",
+    re.IGNORECASE,
+)
+_SEPARATORE_RE = re.compile(r"^[-_=*~]{10,}$", re.MULTILINE)
+# «[cid:…]» delle immagini incorporate e il link ripetuto dopo un indirizzo («a@b.it<mailto:a@b.it>»).
+_RUMORE_RE = re.compile(r"\[cid:[^\]]*\]|<(?:mailto:|https?://)[^>\s]*>", re.IGNORECASE)
+
+
+def togli_disclaimer(testo: str) -> str:
+    """Toglie dal testo le avvertenze legali e le righe di separazione lunghe, che all'IA non dicono niente."""
+    if not testo:
+        return ""
+    testo = _RUMORE_RE.sub("", _SEPARATORE_RE.sub("", testo))
+    blocchi = re.split(r"\n\s*\n", testo)
+    tenuti = [b for b in blocchi if not (len(b) <= 2500 and _DISCLAIMER_RE.search(b))]
+    return _NL_RE.sub("\n\n", "\n\n".join(b.strip() for b in tenuti if b.strip())).strip()
+
+
 def tronca(testo: str, max_chars: int) -> str:
     if len(testo) <= max_chars:
         return testo

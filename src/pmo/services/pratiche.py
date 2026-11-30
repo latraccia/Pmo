@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -47,8 +48,34 @@ def _indice_fase(stato: str) -> int:
         return -1
 
 
+def oltre_l_offerta(stato: str) -> bool:
+    """La fase richiede un ordine: da «ordine» in poi."""
+    return _indice_fase(stato) >= _indice_fase(StatoPratica.ORDINE)
+
+
 def normalizza_nome(nome: str) -> str:
     return " ".join(nome.lower().split())
+
+
+_SANITA_RE = re.compile(
+    r"\b((asl|asp|asst|ats|ulss|usl|ausl|aou|aoui|ao|irccs)\b|azienda (sanitaria|ospedalier|unit|socio)|ospedal|policlinic|"
+    r"presidio|casa di cura|clinica|istituto clinico|fondazione irccs|a\.s\.[lp]\.)",
+    re.IGNORECASE,
+)
+_PA_RE = re.compile(
+    r"\b(regione|provincia|comune|ministero|prefettura|agenzia|consorzio|unione dei comuni|citt[aà] metropolitana)\b",
+    re.IGNORECASE,
+)
+
+
+def tipo_cliente_dal_nome(nome: str) -> str:
+    """Il tipo di un cliente nuovo dal nome: ASL, ospedali e simili sono sanità; regioni, comuni ed enti pubblici la
+    pubblica amministrazione; il resto «altro», da rivedere."""
+    if _SANITA_RE.search(nome or ""):
+        return "sanita"
+    if _PA_RE.search(nome or ""):
+        return "pa"
+    return "altro"
 
 
 def trova_cliente(session: Session, nome: str | None, crea: bool = False) -> Cliente | None:
@@ -62,7 +89,7 @@ def trova_cliente(session: Session, nome: str | None, crea: bool = False) -> Cli
         if any(normalizza_nome(a) == chiave for a in (cliente.alias or [])):
             return cliente
     if crea:
-        cliente = Cliente(nome=nome.strip(), tipo="altro")
+        cliente = Cliente(nome=nome.strip(), tipo=tipo_cliente_dal_nome(nome))
         session.add(cliente)
         session.flush()
         return cliente
@@ -209,6 +236,10 @@ def _avanza_stato_per_evento(session: Session, pratica: Pratica, evento: Evento)
     if fase is None:
         return
     if pratica.stato in {StatoPratica.ANNULLATA, StatoPratica.SOSPESA, StatoPratica.CHIUSA}:
+        return
+    if oltre_l_offerta(fase) and not oltre_l_offerta(pratica.stato) and evento.tipo != TipoEvento.ORDINE_RICEVUTO:
+        # Senza ordine la commessa resta dov'è (bozza, stima, offerta), anche se si lavora già alle specifiche o allo
+        # sviluppo: lo segnala la regola «lavoro senza ordine».
         return
     if _indice_fase(fase) > _indice_fase(pratica.stato):
         vecchio = pratica.stato

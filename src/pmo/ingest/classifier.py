@@ -8,6 +8,7 @@ validato contro uno schema Pydantic (structured outputs).
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -82,7 +83,7 @@ class EventoEstratto(BaseModel):
 
 class PraticaProposta(BaseModel):
     titolo: str = Field(description="Titolo della pratica, es. 'Banca degli Occhi - canone e giornate'")
-    cliente: str | None = Field(description="Ente o azienda committente (nome dall'elenco se presente)")
+    cliente: str | None = Field(description="Ente per cui si fa il lavoro (ASL, ospedale, regione), non il partner tecnico; nome dall'elenco se presente")
     prodotto: str | None = Field(description="Applicazione (macro area di prodotto: Gepadial, Lurto…) dall'elenco, se identificabile")
     descrizione: str
     stato_iniziale: StatoIniziale
@@ -129,7 +130,7 @@ Per ogni messaggio (o documento) devi stabilire:
 
 1. RILEVANTE: true solo se riguarda una pratica commerciale o progettuale della cooperativa: richieste e invii di stime, preventivi e offerte, ordini e contratti, specifiche tecniche e di integrazione, analisi e riunioni di progetto, sviluppo, consegne, rilasci, collaudi, SAL, fatturazione, pagamenti, scadenze, proroghe, solleciti. NON rilevanti: acquisti e spedizioni personali o di ufficio, notifiche automatiche, newsletter, selezione del personale, gestione interna generica, eventi e congressi, questioni IT interne non legate a una commessa, gare a cui si decide di non partecipare.
 
-2. COLLEGAMENTO: "esistente" se il messaggio riguarda una pratica dell'elenco (indica il codice PMO), "nuova" se riguarda una pratica non ancora in elenco (proponi titolo, cliente, applicazione, stato iniziale coerente con i fatti), "nessuno" se non è rilevante o non è riconducibile. Se il thread è già collegato a una pratica, mantieni quel collegamento salvo evidenza contraria. Il cliente è l'ente o l'azienda committente (ASL, azienda ospedaliera, regione, partner capofila), non la persona. Distingui pratiche diverse dello stesso cliente (applicazioni o oggetti diversi). L'applicazione è la macro area (es. Gepadial); i suoi moduli (es. «Gepadial Web - Modulo Emodialisi») sono prodotti del listino, non applicazioni diverse. Le pratiche di tipo «interna» hanno per cliente La Traccia stessa: sono ordini interni (sviluppo e manutenzione dei nostri prodotti, qualità, ricerca, attività interne). Collegale solo a comunicazioni interne su quelle attività: un ordine, un'offerta o una richiesta di un cliente esterno non va mai su una pratica interna, anche se riguarda la stessa applicazione, e una pratica nuova per un cliente esterno non ha La Traccia come cliente.
+2. COLLEGAMENTO: "esistente" se il messaggio riguarda una pratica dell'elenco (indica il codice PMO), "nuova" se riguarda una pratica non ancora in elenco (proponi titolo, cliente, applicazione, stato iniziale coerente con i fatti: senza un ordine ricevuto lo stato iniziale non va oltre "offerta", e un'idea, un progetto o una sperimentazione di cui si parla senza stima né offerta è "bozza", anche se ci sono già riunioni, moduli o specifiche), "nessuno" se non è rilevante o non è riconducibile. Se il thread è già collegato a una pratica, mantieni quel collegamento salvo evidenza contraria. Il cliente della pratica è l'ente per cui si fa il lavoro (ASL, azienda ospedaliera, regione, ente pubblico), non la persona e non il partner tecnico, il capofila o l'intermediario con cui si lavora o che scrive (Engineering, Dedalus, TIM, Almaviva…): un'integrazione con i sistemi di Engineering per l'ASL di Lecce ha come cliente l'ASL di Lecce. Distingui pratiche diverse dello stesso cliente (applicazioni o oggetti diversi). L'applicazione è la macro area (es. Gepadial); i suoi moduli (es. «Gepadial Web - Modulo Emodialisi») sono prodotti del listino, non applicazioni diverse. Le pratiche di tipo «interna» hanno per cliente La Traccia stessa: sono ordini interni (sviluppo e manutenzione dei nostri prodotti, qualità, ricerca, attività interne). Collegale solo a comunicazioni interne su quelle attività: un ordine, un'offerta o una richiesta di un cliente esterno non va mai su una pratica interna, anche se riguarda la stessa applicazione, e una pratica nuova per un cliente esterno non ha La Traccia come cliente.
 
 3. EVENTI: estrai solo fatti documentati nel messaggio, non ipotesi. Tipi disponibili:
 - stima_richiesta / stima_inviata: richiesta o invio di una stima o preventivo
@@ -153,7 +154,7 @@ Per ogni evento indica la data (null se è quella del messaggio), un titolo brev
 
 5. CONFIDENZA: tra 0 e 1, quanto sei sicuro del collegamento.
 
-I messaggi inviati dal team interno possono essere offerte inviate, specifiche inviate, consegne o solleciti inviati. Gli ordini arrivano spesso dalla casella info@ o dalla segreteria commerciale con oggetto "CLIENTE: Ordine per ..." e allegato il PDF dell'ordine: usa il testo dell'allegato per importi e riferimenti. Rispondi in italiano."""
+I messaggi inviati dal team interno possono essere offerte inviate, specifiche inviate, consegne o solleciti inviati. Gli ordini arrivano spesso dalla casella info@ o dalla segreteria commerciale con oggetto "CLIENTE: Ordine per ..." e allegato il PDF dell'ordine: usa il testo dell'allegato per importi e riferimenti. Una mail interna che annuncia ai colleghi un ordine già arrivato, o lo inoltra per conoscenza, non è un nuovo "ordine_ricevuto": collegala alla pratica con un evento "nota" (o senza eventi); "ordine_ricevuto" è solo la mail o il documento con cui il cliente (o il partner) ordina. Rispondi in italiano."""
 
 SYSTEM_PROMPT_DOCUMENTI = SYSTEM_PROMPT + """
 
@@ -190,6 +191,10 @@ class UsoToken:
         self.output += getattr(usage, "output_tokens", 0) or 0
         self.cache_read += getattr(usage, "cache_read_input_tokens", 0) or 0
         self.cache_write += getattr(usage, "cache_creation_input_tokens", 0) or 0
+
+    def dal(self, prima: dict[str, int]) -> dict[str, int]:
+        """I token usati da quando valeva `prima` (un `to_dict()` precedente): lo stesso classificatore serve più giri."""
+        return {k: v - prima.get(k, 0) for k, v in self.to_dict().items()}
 
     def to_dict(self) -> dict[str, int]:
         return {
@@ -255,6 +260,58 @@ def chiama_claude(
     return parsed
 
 
+def istantanea_uso(classificatore: object) -> dict[str, dict[str, int]]:
+    """Token e conteggi della cascata del classificatore fino a ora (per calcolare quelli di un giro)."""
+    out: dict[str, dict[str, int]] = {}
+    for chiave, attributo in (("token", "uso"), ("token_primo", "uso_primo")):
+        uso = getattr(classificatore, attributo, None)
+        if uso is not None:
+            out[chiave] = uso.to_dict()
+    cascata = getattr(classificatore, "cascata", None)
+    if cascata is not None:
+        out["cascata"] = dict(cascata)
+    return out
+
+
+def uso_del_giro(classificatore: object, prima: dict[str, dict[str, int]]) -> dict[str, dict[str, int]]:
+    """Quanto ha usato il classificatore da `prima`: le voci a zero (per esempio la cascata spenta) non si riportano."""
+    adesso = istantanea_uso(classificatore)
+    out = {}
+    for chiave, valori in adesso.items():
+        diff = {k: v - prima.get(chiave, {}).get(k, 0) for k, v in valori.items()}
+        if chiave == "token" or any(diff.values()):
+            out[chiave] = diff
+    return out
+
+
+# Eventi che decide sempre il modello principale: muovono soldi e fasi della commessa.
+EVENTI_DEL_PRINCIPALE = {
+    "stima_inviata", "offerta_inviata", "offerta_accettata", "offerta_rifiutata", "ordine_ricevuto", "fattura_emessa",
+    "pagamento_ricevuto", "sal_firmato", "consegna_effettuata", "collaudo",
+}
+
+
+_ID_MESSAGGIO_RE = re.compile(r"^--- Messaggio id=(\S+) ", re.MULTILINE)
+
+
+def risposta_sicura(risultato: RisultatoThread, soglia: float, attesi: set[str] | None = None) -> bool:
+    """La risposta del primo modello della cascata basta: c'è un risultato per ogni messaggio atteso, e ognuno è
+    irrilevante o va su una commessa esistente, con confidenza almeno `soglia`, senza commesse nuove né eventi che
+    muovono offerte, ordini o fatture."""
+    if not risultato.messaggi:
+        return False
+    if attesi and not attesi <= {r.id for r in risultato.messaggi}:
+        return False
+    for r in risultato.messaggi:
+        if r.collegamento == "nuova" or r.pratica_nuova is not None or r.confidenza_collegamento < soglia:
+            return False
+        if r.collegamento == "esistente" and not r.pratica_codice:
+            return False
+        if any(e.tipo in EVENTI_DEL_PRINCIPALE for e in r.eventi):
+            return False
+    return True
+
+
 class ClassificatoreClaude:
     def __init__(self, settings: Settings | None = None, client: anthropic.Anthropic | None = None):
         self.settings = settings or get_settings()
@@ -264,7 +321,9 @@ class ClassificatoreClaude:
             self.client = anthropic.Anthropic(api_key=self.settings.anthropic_api_key)
         else:
             self.client = anthropic.Anthropic()  # ANTHROPIC_API_KEY o profilo `ant auth login`
-        self.uso = UsoToken()
+        self.uso = UsoToken()  # il modello principale
+        self.uso_primo = UsoToken()  # il primo della cascata
+        self.cascata = {"primo": 0, "promossi": 0}  # thread decisi dal primo modello / passati al principale
 
     def _system(self, testo_base: str, catalogo_testo: str) -> list[dict]:
         return [
@@ -279,7 +338,25 @@ class ClassificatoreClaude:
         )
 
     def classifica_thread(self, catalogo_testo: str, prompt: str) -> RisultatoThread:
-        risultato = self._chiama(self._system(SYSTEM_PROMPT, catalogo_testo), prompt, RisultatoThread)
+        system = self._system(SYSTEM_PROMPT, catalogo_testo)
+        primo = self.settings.claude_model_primo
+        if primo and primo != self.settings.claude_model:
+            try:
+                risultato = chiama_claude(
+                    self.client, self.settings, system=system, content=prompt, schema=RisultatoThread, uso=self.uso_primo,
+                    model=primo, effort=self.settings.claude_effort, max_tokens=self.settings.claude_max_tokens,
+                )
+            except ErroreClassificazione as exc:
+                if exc.temporaneo:
+                    raise  # credito, rete, limiti: varrebbe anche per il secondo modello; si riprova al giro dopo
+                log.info("Cascata: errore del primo modello (%s), passo a %s", exc, self.settings.claude_model)
+            else:
+                attesi = set(_ID_MESSAGGIO_RE.findall(prompt))
+                if risposta_sicura(risultato, self.settings.cascata_soglia, attesi):  # type: ignore[arg-type]
+                    self.cascata["primo"] += 1
+                    return risultato  # type: ignore[return-value]
+            self.cascata["promossi"] += 1
+        risultato = self._chiama(system, prompt, RisultatoThread)
         return risultato  # type: ignore[return-value]
 
     def classifica_documenti(self, catalogo_testo: str, prompt: str) -> RisultatoDocumenti:

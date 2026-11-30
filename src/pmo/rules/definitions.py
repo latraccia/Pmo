@@ -67,6 +67,20 @@ REGOLE_DEFAULT: list[dict] = [
         "parametri": {"tolleranza_percento": 1.0, "tolleranza_euro": 1.0},
     },
     {
+        "codice": "lavoro_senza_ordine",
+        "nome": "Lavoro senza ordine",
+        "descrizione": "Si lavora già (specifiche, sviluppo, consegne, collaudi o SAL confermati) ma la commessa non ha un ordine: lavoro che rischia di non essere pagato. Le commesse interne non contano.",
+        "soglia_giorni": None,
+        "gravita": Gravita.AVVISO,
+    },
+    {
+        "codice": "bozza_ferma",
+        "nome": "Bozza ferma",
+        "descrizione": "Commessa in bozza da più di N giorni senza stima né offerta: decidere se fare un'offerta o annullarla.",
+        "soglia_giorni": 30,
+        "gravita": Gravita.INFO,
+    },
+    {
         "codice": "pratica_inattiva",
         "nome": "Pratica ferma",
         "descrizione": "Nessun evento registrato da più di N giorni su una pratica attiva.",

@@ -30,6 +30,10 @@ listino_app = typer.Typer(help="Listino di vendita da file CSV: i prodotti, cio�
 app.add_typer(prodotti_app, name="applicazioni")
 app.add_typer(prodotti_app, name="prodotti", hidden=True)  # nome di prima, per chi lo usa già
 app.add_typer(listino_app, name="listino")
+commesse_app = typer.Typer(help="Revisioni delle commesse con file CSV")
+app.add_typer(commesse_app, name="commesse")
+clienti_app = typer.Typer(help="Clienti con file CSV")
+app.add_typer(clienti_app, name="clienti")
 
 
 def _logging() -> None:
@@ -493,6 +497,102 @@ def listino_esporta(file: Path = typer.Argument(FILE_LISTINO, help="File da scri
 
     with session_scope() as session:
         typer.echo(f"{anagrafiche.esporta_listino(session, file)} prodotti scritti in {file}")
+
+
+FILE_COMMERCIALI = Path("data/import/clienti_commerciali.csv")
+FILE_RESPONSABILI = Path("data/import/commesse_responsabili.csv")
+
+
+def _assegnazioni(file: Path, applica: bool, scrivi: bool, esporta, importa, comando: str, colonna: str) -> None:  # noqa: ANN001
+    """Esporta la situazione attuale nel file oppure, con --applica, la reimporta (prova a vuoto senza --scrivi)."""
+    from pmo.db.session import session_scope
+    from pmo.services import file_csv
+
+    with session_scope() as session:
+        if not applica:
+            try:
+                n = esporta(session, file)
+            except PermissionError as exc:
+                raise typer.BadParameter(f"non riesco a scrivere {file}: chiudilo in Excel e riprova") from exc
+            typer.echo(f"{n} righe in {file}: compila {colonna} (email, parte prima della @ o nome), poi")
+            typer.echo(f"  pmo {comando} {file} --applica           (prova a vuoto)")
+            typer.echo(f"  pmo {comando} {file} --applica --scrivi  (assegna)")
+            return
+        try:
+            esito = importa(session, file, scrivi=scrivi)
+        except (OSError, file_csv.ErroreFile) as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        typer.echo(f"Cambiano {len(esito.cambiate)}, invariate {esito.invariate}, righe scartate {len(esito.scartate)}")
+        for voce in esito.cambiate:
+            typer.echo(f"  ~ {voce}")
+        for n, motivo in esito.scartate:
+            typer.echo(f"  ! riga {n}: {motivo}")
+        if not scrivi:
+            typer.echo("Prova a vuoto: nel database non è stato scritto nulla. Rilancia con --scrivi per assegnare.")
+
+
+@clienti_app.command("commerciali")
+def clienti_commerciali(
+    file: Path = typer.Argument(FILE_COMMERCIALI, help="File dei clienti con il commerciale di riferimento"),
+    applica: bool = typer.Option(False, "--applica", help="Legge il file rivisto e assegna i commerciali"),
+    scrivi: bool = typer.Option(False, "--scrivi", help="Con --applica: scrive nel database (senza, è una prova a vuoto)"),
+) -> None:
+    """Il commerciale di riferimento di ogni cliente; le commesse del cliente lo ereditano."""
+    from pmo.services import assegnazioni_csv as a
+
+    _assegnazioni(file, applica, scrivi, a.esporta_commerciali, a.importa_commerciali, "clienti commerciali", "la colonna commerciale")
+
+
+@commesse_app.command("responsabili")
+def commesse_responsabili(
+    file: Path = typer.Argument(FILE_RESPONSABILI, help="File delle commesse aperte con responsabile e sostituto"),
+    applica: bool = typer.Option(False, "--applica", help="Legge il file rivisto e assegna responsabili e sostituti"),
+    scrivi: bool = typer.Option(False, "--scrivi", help="Con --applica: scrive nel database (senza, è una prova a vuoto)"),
+) -> None:
+    """Responsabile e sostituto di ogni commessa aperta."""
+    from pmo.services import assegnazioni_csv as a
+
+    _assegnazioni(file, applica, scrivi, a.esporta_responsabili, a.importa_responsabili, "commesse responsabili", "le colonne responsabile e sostituto")
+
+
+FILE_SCADUTE = Path("data/import/commesse_scadute.csv")
+
+
+@commesse_app.command("scadute")
+def commesse_scadute(
+    file: Path = typer.Argument(FILE_SCADUTE, help="File delle commesse scadute da rivedere"),
+    applica: bool = typer.Option(False, "--applica", help="Legge il file rivisto ed esegue le azioni (chiudi, annulla, proroga)"),
+    scrivi: bool = typer.Option(False, "--scrivi", help="Con --applica: scrive nel database (senza, è una prova a vuoto)"),
+) -> None:
+    """Le commesse aperte con la scadenza passata (non interne), in un CSV: colonna azione = chiudi, annulla o proroga."""
+    from pmo.db.session import session_scope
+    from pmo.services import file_csv, scadenze_csv
+
+    with session_scope() as session:
+        if not applica:
+            try:
+                n = scadenze_csv.esporta(session, file)
+            except PermissionError as exc:
+                raise typer.BadParameter(f"non riesco a scrivere {file}: chiudilo in Excel e riprova") from exc
+            typer.echo(f"{n} commesse scadute in {file}: scrivi chiudi, annulla o proroga (con nuova_scadenza) nella colonna azione, poi")
+            typer.echo(f"  pmo commesse scadute {file} --applica           (prova a vuoto)")
+            typer.echo(f"  pmo commesse scadute {file} --applica --scrivi  (esegue)")
+            return
+        try:
+            esito = scadenze_csv.applica(session, file, scrivi=scrivi)
+        except (OSError, file_csv.ErroreFile) as exc:
+            raise typer.BadParameter(str(exc)) from exc
+        typer.echo(f"Chiuse {len(esito.chiuse)}, annullate {len(esito.annullate)}, prorogate {len(esito.prorogate)}, senza azione {esito.invariate}, righe scartate {len(esito.scartate)}")
+        for codice in esito.chiuse:
+            typer.echo(f"  chiudi  {codice}")
+        for codice in esito.annullate:
+            typer.echo(f"  annulla {codice}")
+        for voce in esito.prorogate:
+            typer.echo(f"  proroga {voce}")
+        for n, motivo in esito.scartate:
+            typer.echo(f"  ! riga {n}: {motivo}")
+        if not scrivi:
+            typer.echo("Prova a vuoto: nel database non è stato scritto nulla. Rilancia con --scrivi per eseguire.")
 
 
 @listino_app.command("importa")

@@ -342,6 +342,21 @@ def rinumera_ordine(session: Session, ordine: Ordine, numero: str) -> None:
     session.flush()
 
 
+GIORNI_STESSO_ORDINE = 30
+
+
+def _ordine_recente(pratica: Pratica, evento: Evento) -> Ordine | None:
+    """Un "ordine ricevuto" senza numero, su una commessa che ha già un ordine di poco prima o poco dopo, è quasi sempre
+    lo stesso ordine raccontato da un'altra mail (un inoltro, l'annuncio ai colleghi): si aggancia a quello invece di
+    crearne uno vuoto. Un ordine di integrazione vero ha il suo numero e resta separato."""
+    giorno = evento.data_evento.date() if evento.data_evento else date.today()
+    vicini = [
+        o for o in pratica.ordini
+        if o.avanzamento != "annullato" and o.data_ordine and abs((giorno - o.data_ordine).days) <= GIORNI_STESSO_ORDINE
+    ]
+    return min(vicini, key=lambda o: abs((giorno - o.data_ordine).days)) if vicini else None
+
+
 def ordine_da_evento(session: Session, pratica: Pratica, evento: Evento) -> Ordine:
     """L'ordine che corrisponde a un evento "ordine ricevuto" confermato: lo crea o aggiorna quello già creato.
 
@@ -356,6 +371,8 @@ def ordine_da_evento(session: Session, pratica: Pratica, evento: Evento) -> Ordi
         or session.scalar(select(Ordine).where(Ordine.chiave == chiave))
         or ordine_con_numero(session, pratica.id, numero)
     )
+    if ordine is None and not numero:
+        ordine = _ordine_recente(pratica, evento)
     importo = evento.importo
     if ordine is None:
         # Il primo ordine di una commessa che aveva già un importo d'ordine scritto a mano lo eredita, se l'evento

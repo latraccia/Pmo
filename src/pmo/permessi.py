@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from sqlalchemy import ColumnElement, and_, false, or_, select
 from sqlalchemy.orm import Session
 
-from pmo.db.models import Account, Documento, Messaggio, Pratica, User
+from pmo.db.models import Account, Cliente, Documento, Messaggio, Pratica, User
 
 
 class Ruolo(enum.StrEnum):
@@ -172,6 +172,8 @@ def condizione_pratiche(utente: User | None) -> ColumnElement[bool] | None:
         Pratica.responsabile_user_id == utente.id,
         Pratica.sostituto_user_id == utente.id,
         Pratica.created_by_user_id == utente.id,
+        # il commerciale vede le commesse dei clienti che segue, anche fuori dai suoi team
+        Pratica.cliente_id.in_(select(Cliente.id).where(Cliente.commerciale_user_id == utente.id)),
         and_(Pratica.team_id.is_(None), Pratica.account_id.in_(_caselle_select(utente))),
     ]
     if ids:
