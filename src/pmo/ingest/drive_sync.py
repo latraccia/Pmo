@@ -44,6 +44,11 @@ def _upsert_documento(session: Session, account: Account, folder: WatchedFolder,
         select(Documento).where(Documento.account_id == account.id, Documento.drive_file_id == file.id)
     )
     nuovo = doc is None
+    if doc is None and session.scalar(
+        select(Documento.id).where(Documento.account_id != account.id, Documento.drive_file_id == file.id).limit(1)
+    ):
+        # lo stesso file (cartella condivisa) è già letto da un'altra casella: non si legge né si paga due volte
+        return None
     if doc is None:
         doc = Documento(account_id=account.id, drive_file_id=file.id, nome=file.nome)
         session.add(doc)

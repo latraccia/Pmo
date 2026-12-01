@@ -648,6 +648,8 @@ def messaggio_azione(request: Request, messaggio_id: int, azione: str, ritorno: 
         messaggio.link_origine = None
         messaggio.stato = StatoMessaggio.DA_RIVEDERE
         flash(request, "Messaggio scollegato.")
+    elif azione == "riclassifica" and messaggio.copia_di_id:
+        flash(request, "È una copia della mail già presente in un'altra casella: si riclassifica l'originale.", "avviso")
     elif azione == "riclassifica":
         messaggio.stato = StatoMessaggio.NUOVO
         messaggio.classificazione = {}

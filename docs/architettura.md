@@ -53,7 +53,7 @@ Gmail / Drive (per casella)        Claude (structured outputs)
 | `allocazioni_righe` | quanto di una riga d'offerta copre una riga d'ordine (automatica o manuale): da qui il residuo |
 | `ordini_messaggi` | mail collegate agli ordini: una mail può riguardare più ordini |
 | `eventi` | cronologia: tipo, data, titolo, descrizione, fonte (email/drive/manuale/sistema) con id e URL, importo, scadenza, confidenza, `stato_verifica` |
-| `messaggi` | mail importate: intestazioni, corpo troncato, allegati (metadati + testo estratto), stato (nuovo/classificato/da_rivedere/ignorato/errore), pratica e origine del collegamento (tag/thread/ai/manuale), esito della classificazione |
+| `messaggi` | mail importate: intestazioni, corpo troncato, allegati (metadati + testo estratto), stato (nuovo/classificato/da_rivedere/ignorato/errore), pratica e origine del collegamento (tag/thread/ai/manuale), esito della classificazione; `copia_di_id` se la stessa mail (stesso Message-ID) è già stata importata da un'altra casella |
 | `documenti` | file Drive: percorso, tipo, estratto, stato, pratica |
 | `regole`, `solleciti` | configurazione delle regole e solleciti generati |
 | `sync_runs` | storico delle esecuzioni con contatori (anche token usati) ed errori |
@@ -95,6 +95,7 @@ Un evento confermato porta la pratica alla fase che implica (tabella `FASE_PER_E
 - **Determinismo prima dell'IA**: tag, thread, filtri e regole sono codice; l'IA propone, le persone confermano quando la confidenza è bassa. Ogni evento conserva la fonte.
 - **Sola lettura su Google**: nessuna etichetta o modifica viene scritta nelle caselle.
 - **Una istanza**: lo scheduler in-process e il lock di sincronizzazione presuppongono un solo processo applicativo (più worker uvicorn avvierebbero più scheduler). Per scalare: `pmo scheduler` in un processo separato e `PMO_SCHEDULER_ENABLED=false` nel web.
+- **Più caselle, una mail**: la stessa mail (stesso Message-ID) ricevuta in più caselle, o inviata a un collega, è importata in ognuna, ma solo la prima è l'originale; le altre sono copie (`ignorato`, `copia_di_id`) che non vanno al modello, non creano eventi e per il collegamento del thread contano come l'originale. Allo stesso modo un file Drive già letto da un'altra casella (cartella condivisa) non viene letto di nuovo.
 - **Finestra iniziale**: la prima importazione è limitata a `PMO_SYNC_WINDOW_DAYS`; il backlog di classificazione viene smaltito `PMO_MAX_MESSAGES_PER_RUN` messaggi per giro.
 
 ## Evoluzione verso la proposta completa

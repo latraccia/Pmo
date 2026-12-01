@@ -228,6 +228,7 @@
           <div class="pmo-details__body">
             <p class="tr-caption">A: {{ m.to_emails | join(', ') }}{% if m.cc_emails %} · Cc: {{ m.cc_emails | join(', ') }}{% endif %} · collegamento: {{ m.link_origine or 'non indicato' }}</p>
             <div class="pmo-mail">{{ m.body_text }}</div>
+            {% if m.copie %}<p class="tr-caption pmo-mt-3">Presente anche nella casella di {% for c in m.copie %}{{ c.account.email }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
             {% if m.attachments %}<p class="tr-caption pmo-mt-3">Allegati: {% for a in m.attachments %}{{ a.filename }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
             <div class="tr-btn-group pmo-mt-4">
               <a class="tr-btn tr-btn--quiet tr-btn--sm" href="{{ m.gmail_url }}" target="_blank" rel="noopener"><span>Apri in Gmail</span><span class="tr-icon tr-icon--external-link" aria-hidden="true"></span></a>

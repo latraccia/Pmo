@@ -6,7 +6,7 @@ import logging
 from collections import defaultdict
 from datetime import UTC, datetime, time, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from pmo.config import Settings, get_settings
@@ -62,6 +62,23 @@ def _ids_gia_presenti(session: Session, account_id: int, ids: list[str]) -> set[
     return presenti
 
 
+def originale_in_altra_casella(session: Session, account_id: int, message_id_header: str | None) -> Messaggio | None:
+    """La stessa mail (stesso Message-ID) già importata da un'altra casella: chi la riceve in più caselle, o la manda
+    a un collega, non deve pagarla due volte a Claude né creare eventi doppi."""
+    if not message_id_header:
+        return None
+    return session.scalar(
+        select(Messaggio)
+        .where(
+            Messaggio.message_id_header == message_id_header,
+            Messaggio.account_id != account_id,
+            Messaggio.copia_di_id.is_(None),
+        )
+        .order_by(Messaggio.id)
+        .limit(1)
+    )
+
+
 def pratica_del_thread(session: Session, account_id: int, thread_id: str) -> Pratica | None:
     """Pratica a cui il thread è già collegato con un collegamento affidabile."""
     righe = session.scalars(
@@ -69,11 +86,14 @@ def pratica_del_thread(session: Session, account_id: int, thread_id: str) -> Pra
         .where(
             Messaggio.account_id == account_id,
             Messaggio.gmail_thread_id == thread_id,
-            Messaggio.pratica_id.isnot(None),
+            or_(Messaggio.pratica_id.isnot(None), Messaggio.copia_di_id.isnot(None)),
         )
         .order_by(Messaggio.data.desc())
     ).all()
-    for m in righe:
+    # una copia conta con il collegamento della mail originale (nell'altra casella)
+    for m in (r.originale for r in righe):
+        if m.pratica_id is None:
+            continue
         if m.link_origine in ("tag", "thread", "manuale", "riferimento") or (
             m.link_origine == "ai" and m.stato == StatoMessaggio.CLASSIFICATO
         ):
@@ -129,7 +149,8 @@ def importa_messaggi(
     filtri: FiltriRumore,
     settings: Settings,
 ) -> dict[str, int]:
-    contatori = {"nuovi": 0, "ignorati": 0, "con_tag": 0}
+    contatori = {"nuovi": 0, "ignorati": 0, "con_tag": 0, "copie": 0}
+    session.flush()
     for parsed in parsed_list:
         tag = estrai_codice(parsed.subject)
         motivo = filtri.motivo_esclusione(
@@ -162,7 +183,14 @@ def importa_messaggi(
             inviato_da_noi=interno,
             tag_codice=tag,
         )
-        if motivo:
+        originale = originale_in_altra_casella(session, account.id, messaggio.message_id_header)
+        if originale is not None:
+            messaggio.copia_di = originale
+            messaggio.stato = StatoMessaggio.IGNORATO
+            messaggio.motivo = f"Copia della mail già presente nella casella {originale.account.email}"[:500]
+            messaggio.processed_at = utcnow()
+            contatori["copie"] += 1
+        elif motivo:
             messaggio.stato = StatoMessaggio.IGNORATO
             messaggio.motivo = motivo
             messaggio.processed_at = utcnow()
@@ -232,7 +260,7 @@ def sincronizza_gmail(
         da_scaricare = [i for i in ids if i not in presenti][:limite]
         run.contatori = {"modalita": modalita, "trovati": len(ids), "gia_presenti": len(presenti), "da_scaricare": len(da_scaricare)}
 
-        contatori_tot = {"nuovi": 0, "ignorati": 0, "con_tag": 0}
+        contatori_tot = {"nuovi": 0, "ignorati": 0, "con_tag": 0, "copie": 0}
         for i in range(0, len(da_scaricare), 50):
             chunk = da_scaricare[i : i + 50]
             raw_list = client.get_messages(chunk)
@@ -285,7 +313,8 @@ def _contesto_thread(session: Session, account: Account, thread_id: str, esclusi
         return ""
     righe = ["Messaggi precedenti dello stesso thread (già elaborati):"]
     for m in precedenti[-8:]:
-        pratica = f" [collegato a {m.pratica.codice}]" if m.pratica_id and m.pratica else ""
+        o = m.originale
+        pratica = f" [collegato a {o.pratica.codice}]" if o.pratica_id and o.pratica else ""
         righe.append(f"- {m.data.date().isoformat()} da {m.from_email}: {m.subject[:100]}{pratica} — {m.snippet[:160]}")
     return "\n".join(righe)
 

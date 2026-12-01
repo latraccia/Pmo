@@ -610,7 +610,9 @@ class Messaggio(Base):
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), index=True)
     gmail_message_id: Mapped[str] = mapped_column(String(32))
     gmail_thread_id: Mapped[str] = mapped_column(String(32))
-    message_id_header: Mapped[str | None] = mapped_column(String(500))
+    message_id_header: Mapped[str | None] = mapped_column(String(500), index=True)
+    # la stessa mail già importata da un'altra casella: questa è una copia (non va a Claude, non crea eventi)
+    copia_di_id: Mapped[int | None] = mapped_column(ForeignKey("messaggi.id", ondelete="SET NULL"), index=True)
     subject: Mapped[str] = mapped_column(String(1000), default="")
     from_email: Mapped[str] = mapped_column(String(255), default="", index=True)
     from_name: Mapped[str] = mapped_column(String(255), default="")
@@ -636,6 +638,13 @@ class Messaggio(Base):
 
     account: Mapped[Account] = relationship()
     pratica: Mapped[Pratica | None] = relationship(back_populates="messaggi")
+    copia_di: Mapped[Messaggio | None] = relationship(remote_side=[id], back_populates="copie")
+    copie: Mapped[list[Messaggio]] = relationship(back_populates="copia_di")
+
+    @property
+    def originale(self) -> Messaggio:
+        """Il messaggio che conta: l'originale se questo è una copia."""
+        return self.copia_di or self
 
     @property
     def gmail_url(self) -> str:
